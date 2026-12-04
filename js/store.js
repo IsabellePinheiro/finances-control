@@ -31,6 +31,11 @@
     const c = Cats.categorize(desc, data.rules);
     return amount < 0 && c === 'outros' ? 'creditos' : c;
   }
+  // "Lazer & Viagem" virou duas categorias: move para Viagem o que for viagem (limite antigo continua em Lazer)
+  if (!data.migratedViagem) {
+    data.transactions.forEach(t => { if (t.category === 'lazer' && !data.rules[Cats.merchantKey(t.description)] && Cats.categorize(t.description) === 'viagem') t.category = 'viagem'; });
+    data.migratedViagem = true;
+  }
   // categoria nova "Dev" (o cachorro): reclassifica o que já foi importado, sem mexer no que vocês escolheram à mão
   if (!data.migratedDev) {
     data.transactions.forEach(t => { if (t.category !== 'dev' && !data.rules[Cats.merchantKey(t.description)] && Cats.categorize(t.description) === 'dev') t.category = 'dev'; });
