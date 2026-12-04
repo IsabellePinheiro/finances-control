@@ -26,6 +26,16 @@
     data.migratedVarejo = true;
   }
 
+  // crédito sem categoria própria (ex.: "TAXFREE", "INCLUSAO") vai para Estornos & Créditos
+  function creditCategory(desc, amount) {
+    const c = Cats.categorize(desc, data.rules);
+    return amount < 0 && c === 'outros' ? 'creditos' : c;
+  }
+  // correção: créditos que tinham entrado como gasto (valor positivo) passam a abater a fatura
+  data.transactions.forEach(t => {
+    if (t.amount > 0 && Importer.isCredit(t.description)) { t.amount = -t.amount; if (t.category === 'outros') t.category = 'creditos'; }
+  });
+
   const listeners = [];
   function save() {
     data.updatedAt = new Date().toISOString();
@@ -55,7 +65,7 @@
       let added = 0, dup = 0;
       for (const r of rows) {
         const t = { id: uid(), date: r.date, description: r.desc, amount: Math.round(r.amount * 100) / 100,
-          category: Cats.categorize(r.desc, data.rules), billMonth, card: card || 'Cartão', installment: r.installment, source: 'import' };
+          category: creditCategory(r.desc, r.amount), billMonth, card: card || 'Cartão', installment: r.installment, source: 'import' };
         const h = txHash(t);
         incoming[h] = (incoming[h] || 0) + 1;
         if (incoming[h] <= (existing[h] || 0)) { dup++; continue; }

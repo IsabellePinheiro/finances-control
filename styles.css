@@ -224,7 +224,7 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .bill-card { border-top: 4px solid var(--good); }
 .bill-card.status-yellow { border-top-color: var(--warning); }
 .bill-card.status-red, .bill-card.status-over { border-top-color: var(--critical); }
-.meter-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.meter-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 6px 10px; }
 .meter-label { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .meter-value { font-size: 30px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .meter-value small { font-size: 14px; font-weight: 500; color: var(--text-2); letter-spacing: 0; }
@@ -245,7 +245,6 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .tick-mark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--surface); }
 .meter-ticks { position: relative; height: 16px; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .meter-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.meter-ticks span:last-child { transform: translateX(-85%); }
 .meter-msg { margin: 8px 0 0; font-size: 14px; }
 .status-red .meter-msg, .status-over .meter-msg { color: var(--critical); font-weight: 600; }
 #billHistory { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
@@ -296,3 +295,8 @@ dialog.sheet[open] { animation: up .22s ease; }
 .pw-row { display: flex; gap: 8px; }
 .pw-row input { flex: 1; }
 .preview-box .grid2 { margin-top: 10px; }
+
+/* créditos / estornos */
+.meter-note { margin: 4px 0 0; font-size: 13px; color: var(--text-2); }
+td.credit { color: var(--good-text); }
+.pill.credit { background: color-mix(in srgb, var(--good) 14%, var(--surface)); color: var(--good-text); }

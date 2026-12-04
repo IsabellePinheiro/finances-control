@@ -93,6 +93,13 @@
     return rows;
   }
 
+  /** Créditos que abatem a fatura (estorno, reembolso, tax free…): nunca são gastos,
+   *  mesmo quando o banco imprime o valor sem sinal de menos. */
+  const CREDIT_RE = /estorno|extorno|inclus[aã]o|refund|reembolso|tax\s*-?\s*free|tax refund|devolu[cç][aã]o|cashback|chargeback|contesta[cç][aã]o|abatimento|desconto (concedido|de anuidade)|ajuste a cr[eé]dito|^cr[eé]dito|cr[eé]dito (de|em|ref|por|recebido|concedido)|gutschrift|r[uü]ckerstattung/i;
+  const NOT_CREDIT_RE = /^(anuidade|juros|iof|tarifa|encargo|multa)/i; // cobranças que só mencionam "crédito"
+  const isCredit = desc => CREDIT_RE.test(desc) && !NOT_CREDIT_RE.test(String(desc).trim());
+  const applyCreditSign = r => (isCredit(r.desc) ? { ...r, amount: -Math.abs(r.amount) } : r);
+
   const PAYMENT_RE = /pagamento (recebido|efetuado|de fatura|fatura)|pagto|payment received|zahlung erhalten|credito de pagamento/i;
 
   function installment(desc) {
@@ -114,19 +121,19 @@
     }
     const payments = rows.filter(r => PAYMENT_RE.test(r.desc));
     rows = rows.filter(r => !PAYMENT_RE.test(r.desc) && r.amount !== 0);
-    rows = rows.map(r => ({ ...r, installment: installment(r.desc) }));
+    rows = rows.map(r => ({ ...applyCreditSign(r), installment: installment(r.desc) }));
     return { rows, skippedPayments: payments.length };
   }
 
   // ---------------------------------------------------------------- PDF
   const MONTHS = { jan: 1, fev: 2, feb: 2, mar: 3, mär: 3, abr: 4, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, set: 9, sep: 9, out: 10, oct: 10, okt: 10, nov: 11, dez: 12, dec: 12 };
   const DATE_TOKEN = /(^|\s{2,}|\t)(\d{2})[\/.](\d{2})(?:[\/.](\d{2,4}))?(?=\s)|(^|\s{2,}|\t)(\d{1,2})\s?(jan|fev|feb|mar|mär|abr|apr|mai|may|jun|jul|ago|aug|set|sep|out|oct|okt|nov|dez|dec)[a-z]*\.?(?=\s)/gi;
-  const AMOUNT = /(-\s?)?(?:R\$|€|EUR|BRL)?\s?(-\s?)?(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}(\s?-)?(?![\d,])/g;
+  const AMOUNT = /([-−–]\s*)?(?:R\$|€|EUR|BRL)?\s?([-−–]\s*)?(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}(\s?[-−–])?(?![\d,])/g;
   const SKIP_RE = /^(total|subtotal|saldo|pagamento|pgto|limite|vencimento|fatura anterior|valor (total|minimo|m[ií]nimo)|encargos financeiros futuros|lan[cç]amentos|resumo|juros (do|de) rotativo previsto|pr[oó]xima fatura)/i;
   const TOTAL_RE = /total (desta|da) fatura|total a pagar|valor total (da fatura|desta fatura)?|total de lan[cç]amentos|total da sua fatura/i;
 
   function amountsIn(s) {
-    return [...s.matchAll(AMOUNT)].map(m => ({ index: m.index, text: m[0], value: (m[1] || m[2] || m[3] ? -1 : 1) * Math.abs(parseNumber(m[0].replace(/-/g, ''))) }));
+    return [...s.matchAll(AMOUNT)].map(m => ({ index: m.index, text: m[0], value: (m[1] || m[2] || m[3] ? -1 : 1) * Math.abs(parseNumber(m[0].replace(/[-−–]/g, ''))) }));
   }
 
   /** Recebe as linhas de texto do PDF e devolve lançamentos. Exportada para testes. */
@@ -158,6 +165,7 @@
         if (!mo || mo > 12 || d < 1 || d > 31) return;
         if (!y) y = mo > rm ? ry - 1 : ry; // compra de dezembro numa fatura de janeiro = ano anterior
         rows.push({ date: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`, desc, amount: amts[amts.length - 1].value });
+        rows[rows.length - 1] = applyCreditSign(rows[rows.length - 1]);
       });
     }
     return { rows, billMonth, statedTotal };
@@ -209,5 +217,5 @@
     return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments: 0, billMonth, statedTotal };
   }
 
-  window.Importer = { parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };
+  window.Importer = { isCredit, parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };
 })();

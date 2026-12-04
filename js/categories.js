@@ -15,6 +15,7 @@
     { id: 'casa', name: 'Casa', emoji: '🏠', keywords: ['leroy', 'ikea', 'tok&stok', 'telhanorte', 'obi ', 'hornbach', 'casas bahia', 'mobly', 'xxxlutz'] },
     { id: 'contas', name: 'Contas & Moradia', emoji: '💡', keywords: ['aluguel', 'condominio', 'energia', 'enel', 'cemig', 'light ', 'sabesp', 'agua', 'internet', 'vivo', 'claro', 'tim ', 'oi ', 'net ', 'wien energie', 'a1 ', 'magenta', 'drei'] },
     { id: 'educacao', name: 'Educação', emoji: '📚', keywords: ['udemy', 'alura', 'coursera', 'escola', 'faculdade', 'curso', 'livraria', 'duolingo'] },
+    { id: 'creditos', name: 'Estornos & Créditos', emoji: '↩️', keywords: [] },
     { id: 'outros', name: 'Outros', emoji: '🧾', keywords: [] },
   ];
 

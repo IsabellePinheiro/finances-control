@@ -31,8 +31,8 @@
         <p>Comecem em 3 passos:</p>
         <ol>
           <li>Em <b>Renda &amp; Fixas</b>, cadastrem o salário de cada um e as contas fixas (aluguel, internet…).</li>
-          <li>Em <b>Cartão</b>, importem a fatura exportada do app do banco (CSV ou OFX).</li>
-          <li>Em <b>Metas</b>, definam quanto querem guardar por mês e um limite por categoria.</li>
+          <li>Em <b>Cartão</b>, importem o PDF da fatura (ou CSV/OFX do app do banco).</li>
+          <li>Em <b>Metas</b>, confiram o teto da fatura (amarelo, vermelho e máximo) e quanto querem guardar por mês.</li>
         </ol>
         <button class="btn secondary" id="loadDemo">Ver como fica com dados de exemplo</button>
       </div>
@@ -105,7 +105,7 @@
         <div id="billMeterCompact"></div>
         <div class="kpis compact">
           <div class="kpi"><span>Total</span><b id="billTotal">—</b></div>
-          <div class="kpi"><span>Lançamentos</span><b id="billCount">—</b></div>
+          <div class="kpi"><span>Estornos/créditos</span><b id="billCount">—</b></div>
           <div class="kpi"><span>Parcelados</span><b id="billInst">—</b></div>
         </div>
         <div class="filters">

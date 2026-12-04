@@ -34,6 +34,7 @@
     document.querySelectorAll('.tabbar button').forEach(x => x.classList.toggle('active', x === b));
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
     Charts.hideTip(); window.scrollTo({ top: 0 });
+    if (b.dataset.tab === 'resumo') renderResumo(); // gráficos medem a largura real só com a aba visível
   }));
   function goTab(name) { document.querySelector(`.tabbar button[data-tab="${name}"]`).click(); }
   $('#prevMonth').onclick = () => { month = addMonths(month, -1); render(); };
@@ -71,10 +72,12 @@
   }
   function meterHTML(v, compact) {
     const L = limits(), st = billStatus(v);
+    const credits = -sum(txOf(month).filter(t => t.amount < 0));
     const scale = Math.max(L.max * 1.06, v * 1.03) || 1, pct = x => Math.min(100, x / scale * 100);
-    const ticks = [[L.yellow, fmtShort(L.yellow)], [L.red, fmtShort(L.red)], [L.max, 'Teto ' + fmtShort(L.max)]].filter(t => t[0]);
-    // rótulos muito próximos se sobrepõem: mantém o da direita (o teto é o mais importante)
-    const labels = ticks.filter((t, i) => i === ticks.length - 1 || pct(ticks[i + 1][0]) - pct(t[0]) > (i + 1 === ticks.length - 1 ? 22 : 14));
+    const ticks = [[L.yellow, '🟡 ' + fmtShort(L.yellow)], [L.red, '🔴 ' + fmtShort(L.red)], [L.max, '']].filter(t => t[0]);
+    // o teto já aparece no "de R$ X"; embaixo da barra só amarelo e vermelho (o vermelho tem prioridade se colidirem)
+    const named = ticks.filter(t => t[1]);
+    const labels = named.filter((t, i) => i === named.length - 1 || pct(named[i + 1][0]) - pct(t[0]) > 16);
     return `
       <div class="meter-head">
         <div><div class="meter-label">${compact ? 'Teto da fatura' : 'Fatura de ' + monthName(month)}</div>
@@ -89,7 +92,8 @@
         ${ticks.map(([t]) => `<div class="tick-mark" style="left:${pct(t)}%"></div>`).join('')}
       </div>
       <div class="meter-ticks">${labels.map(([t, l]) => `<span style="left:${pct(t)}%">${l}</span>`).join('')}</div>
-      <p class="meter-msg">${st.msg}</p>`;
+      <p class="meter-msg">${st.msg}</p>
+      ${credits ? `<p class="meter-note">↩️ Já descontados ${fmt(credits)} em estornos e créditos.</p>` : ''}`;
   }
   function renderBillMeter() {
     const v = sum(txOf(month));
@@ -184,7 +188,7 @@
   /** Categorias do mês com % do total e média dos 3 meses anteriores (só meses com dados). */
   function categoryItems(ym, scope) {
     const cur = budgetItems(ym, scope);
-    const total = sum(cur, i => i.value) || 1;
+    const total = sum(cur.filter(i => i.value > 0), i => i.value) || 1;
     const prevMonths = [1, 2, 3].map(k => addMonths(ym, -k)).filter(m => txOf(m).length);
     const prev = prevMonths.map(m => budgetItems(m, scope));
     return cur.map((it, i) => ({
@@ -322,6 +326,7 @@
     const lastDate = rows.map(r => r.date).sort().pop();
     const guess = billMonth || (fromName ? `${fromName[1]}-${fromName[2]}` : addMonths(lastDate.slice(0, 7), 1));
     const total = sum(rows);
+    const credits = rows.filter(r => r.amount < 0);
     let check = '';
     if (statedTotal != null) {
       const diff = statedTotal - total;
@@ -335,10 +340,11 @@
     box.hidden = false;
     box.innerHTML = `<div class="preview-box">
       <p style="margin:0 0 10px">📄 <b>${esc(file.name)}</b><br>${rows.length} lançamentos · total <b>${fmtExact(total)}</b>
+      ${credits.length ? `<br><small class="muted">${rows.length - credits.length} compras ${fmtExact(total - sum(credits))} − ${credits.length} estorno(s)/crédito(s) ${fmtExact(-sum(credits))}</small>` : ''}
       ${skippedPayments ? `<br><small class="muted">${skippedPayments} pagamento(s) de fatura ignorado(s)</small>` : ''}</p>
       ${check}
       <details class="table-view" ${/\.pdf$/i.test(file.name) ? 'open' : ''}><summary>Ver lançamentos lidos (${rows.length})</summary>
-        <div class="preview-list"><table>${[...rows].sort((a, b) => a.date.localeCompare(b.date)).map(r => `<tr><td>${r.date.slice(8, 10)}/${r.date.slice(5, 7)}</td><td class="pl-desc">${esc(r.desc)}</td><td>${fmtExact(r.amount)}</td></tr>`).join('')}</table></div>
+        <div class="preview-list"><table>${[...rows].sort((a, b) => a.date.localeCompare(b.date)).map(r => `<tr><td>${r.date.slice(8, 10)}/${r.date.slice(5, 7)}</td><td class="pl-desc">${r.amount < 0 ? '↩️ ' : ''}${esc(r.desc)}</td><td class="${r.amount < 0 ? 'credit' : ''}">${fmtExact(r.amount)}</td></tr>`).join('')}</table></div>
       </details>
       <div class="grid2">
         <label class="field">Fatura de (mês de vencimento)<input type="month" id="impMonth" value="${guess}"></label>
@@ -363,7 +369,8 @@
     $('#billMonthLabel').textContent = monthName(month);
     const all = txOf(month);
     $('#billTotal').textContent = fmt(sum(all));
-    $('#billCount').textContent = all.length;
+    const cr = all.filter(t => t.amount < 0);
+    $('#billCount').textContent = cr.length ? fmt(sum(cr)) : '—';
     $('#billInst').textContent = fmt(sum(all.filter(t => t.installment)));
     const q = Cats.normalize($('#txSearch').value).trim(), cat = $('#txCatFilter').value;
     let list = all.filter(t => (!q || Cats.normalize(t.description).includes(q)) && (!cat || t.category === cat));
@@ -373,7 +380,7 @@
       <li data-id="${t.id}">
         <div class="li-main">
           <div class="li-title">${esc(t.description)}</div>
-          <div class="li-sub">${new Date(t.date + 'T12:00').toLocaleDateString('pt-BR')}${t.installment ? `<span class="pill">${t.installment.cur}/${t.installment.total}</span>` : ''}${multiCard ? `<span class="pill">${esc(t.card)}</span>` : ''}</div>
+          <div class="li-sub">${new Date(t.date + 'T12:00').toLocaleDateString('pt-BR')}${t.installment ? `<span class="pill">${t.installment.cur}/${t.installment.total}</span>` : ''}${t.amount < 0 ? '<span class="pill credit">↩️ crédito</span>' : ''}${multiCard ? `<span class="pill">${esc(t.card)}</span>` : ''}</div>
           <select class="cat-select" aria-label="Categoria">${catOptions(t.category)}</select>
         </div>
         <span class="li-amount ${t.amount < 0 ? 'neg' : ''}">${fmtExact(t.amount)}</span>
