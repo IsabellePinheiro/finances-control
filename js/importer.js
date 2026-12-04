@@ -118,5 +118,96 @@
     return { rows, skippedPayments: payments.length };
   }
 
-  window.Importer = { parseStatement, parseNumber, parseDate, installment };
+  // ---------------------------------------------------------------- PDF
+  const MONTHS = { jan: 1, fev: 2, feb: 2, mar: 3, mär: 3, abr: 4, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, set: 9, sep: 9, out: 10, oct: 10, okt: 10, nov: 11, dez: 12, dec: 12 };
+  const DATE_TOKEN = /(^|\s{2,}|\t)(\d{2})[\/.](\d{2})(?:[\/.](\d{2,4}))?(?=\s)|(^|\s{2,}|\t)(\d{1,2})\s?(jan|fev|feb|mar|mär|abr|apr|mai|may|jun|jul|ago|aug|set|sep|out|oct|okt|nov|dez|dec)[a-z]*\.?(?=\s)/gi;
+  const AMOUNT = /(-\s?)?(?:R\$|€|EUR|BRL)?\s?(-\s?)?(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}(\s?-)?(?![\d,])/g;
+  const SKIP_RE = /^(total|subtotal|saldo|pagamento|pgto|limite|vencimento|fatura anterior|valor (total|minimo|m[ií]nimo)|encargos financeiros futuros|lan[cç]amentos|resumo|juros (do|de) rotativo previsto|pr[oó]xima fatura)/i;
+  const TOTAL_RE = /total (desta|da) fatura|total a pagar|valor total (da fatura|desta fatura)?|total de lan[cç]amentos|total da sua fatura/i;
+
+  function amountsIn(s) {
+    return [...s.matchAll(AMOUNT)].map(m => ({ index: m.index, text: m[0], value: (m[1] || m[2] || m[3] ? -1 : 1) * Math.abs(parseNumber(m[0].replace(/-/g, ''))) }));
+  }
+
+  /** Recebe as linhas de texto do PDF e devolve lançamentos. Exportada para testes. */
+  function parsePDFLines(lines, today) {
+    const full = lines.join('\n');
+    // mês de vencimento (fatura de…)
+    let billMonth = null;
+    const venc = full.match(/vencimento[^\d]{0,40}(\d{2})[\/.](\d{2})[\/.](\d{4})/i) || full.match(/vence(?:\s+em)?[^\d]{0,20}(\d{2})[\/.](\d{2})[\/.](\d{4})/i);
+    if (venc) billMonth = `${venc[3]}-${venc[2]}`;
+    const ref = billMonth || (today || new Date()).toISOString().slice(0, 7);
+    const [ry, rm] = ref.split('-').map(Number);
+
+    let statedTotal = null;
+    const rows = [];
+    for (const raw of lines) {
+      const line = raw.replace(/[•*·]{2,}\s*\d{4}/g, ' ').replace(/ /g, ' ');
+      if (TOTAL_RE.test(line) && statedTotal == null) { const a = amountsIn(line); if (a.length) statedTotal = Math.abs(a[a.length - 1].value); }
+      const tokens = [...line.matchAll(DATE_TOKEN)];
+      tokens.forEach((t, i) => {
+        const start = t.index + t[0].length, end = i + 1 < tokens.length ? tokens[i + 1].index : line.length;
+        const rest = line.slice(start, end).trim();
+        const amts = amountsIn(rest);
+        if (!amts.length) return;
+        const desc = rest.slice(0, amts[0].index).replace(/\s+/g, ' ').replace(/[-–]\s*$/, '').replace(/\s(USD|EUR|BRL|US\$|GBP)$/i, '').trim();
+        if (!/[a-z]{2}/i.test(desc) || SKIP_RE.test(desc) || PAYMENT_RE.test(desc)) return;
+        let d, mo, y;
+        if (t[2]) { d = +t[2]; mo = +t[3]; y = t[4] ? (t[4].length === 2 ? 2000 + +t[4] : +t[4]) : null; }
+        else { d = +t[6]; mo = MONTHS[t[7].toLowerCase().slice(0, 3)]; y = null; }
+        if (!mo || mo > 12 || d < 1 || d > 31) return;
+        if (!y) y = mo > rm ? ry - 1 : ry; // compra de dezembro numa fatura de janeiro = ano anterior
+        rows.push({ date: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`, desc, amount: amts[amts.length - 1].value });
+      });
+    }
+    return { rows, billMonth, statedTotal };
+  }
+
+  let pdfjs = null;
+  async function loadPdfjs() {
+    if (!pdfjs) {
+      pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', document.baseURI).href);
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+    }
+    return pdfjs;
+  }
+
+  /** Extrai as linhas de texto de um PDF (agrupando pedaços pela altura na página). */
+  async function pdfToLines(buffer, password) {
+    const lib = await loadPdfjs();
+    const doc = await lib.getDocument({ data: new Uint8Array(buffer), password: password || undefined, isEvalSupported: false }).promise;
+    const lines = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const { items } = await page.getTextContent();
+      const rowsByY = [];
+      for (const it of items) {
+        if (!it.str || !it.str.trim()) continue;
+        const x = it.transform[4], y = it.transform[5];
+        let row = rowsByY.find(r => Math.abs(r.y - y) < 3);
+        if (!row) { row = { y, items: [] }; rowsByY.push(row); }
+        row.items.push({ x, w: it.width || 0, s: it.str });
+      }
+      rowsByY.sort((a, b) => b.y - a.y);
+      for (const r of rowsByY) {
+        r.items.sort((a, b) => a.x - b.x);
+        let text = '', prevEnd = null;
+        for (const it of r.items) {
+          if (prevEnd != null) { const gap = it.x - prevEnd; text += gap > 12 ? '   ' : gap > 1 ? ' ' : ''; }
+          text += it.s; prevEnd = it.x + it.w;
+        }
+        lines.push(text.trim());
+      }
+    }
+    return lines;
+  }
+
+  async function parsePDF(buffer, password) {
+    const lines = await pdfToLines(buffer, password);
+    const { rows, billMonth, statedTotal } = parsePDFLines(lines);
+    if (!rows.length) throw new Error('Não consegui ler lançamentos neste PDF. Se for uma imagem escaneada, exportem a fatura em CSV pelo app do banco.');
+    return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments: 0, billMonth, statedTotal };
+  }
+
+  window.Importer = { parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };
 })();

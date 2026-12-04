@@ -13,6 +13,7 @@
 
   // ---------- dinheiro ----------
   const fmt = v => new Intl.NumberFormat(D().settings.locale || 'pt-BR', { style: 'currency', currency: D().settings.currency || 'BRL', maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 }).format(v || 0);
+  const fmtExact = v => new Intl.NumberFormat(D().settings.locale || 'pt-BR', { style: 'currency', currency: D().settings.currency || 'BRL' }).format(v || 0);
   const fmtShort = v => { const sym = { BRL: 'R$', EUR: '€', USD: 'US$' }[D().settings.currency] || ''; return v >= 1000 ? `${sym}${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}k` : `${sym}${Math.round(v)}`; };
   const sum = (arr, f = x => x.amount) => arr.reduce((a, x) => a + (+f(x) || 0), 0);
 
@@ -59,6 +60,50 @@
   const personOptions = sel => [...D().settings.people, 'Nós dois'].map(p => `<option ${p === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
   const num = v => Importer.parseNumber(v);
 
+  // ================= TETO DA FATURA =================
+  const limits = () => D().settings.billLimit || { max: 15000, yellow: 10000, red: 13000 };
+  function billStatus(v) {
+    const L = limits();
+    if (L.max && v > L.max) return { key: 'over', icon: '⛔', label: 'Estourou o teto', msg: `Passamos ${fmt(v - L.max)} do teto de ${fmt(L.max)}.` };
+    if (L.red && v >= L.red) return { key: 'red', icon: '🔴', label: 'Parem de gastar', msg: `Restam só ${fmt(Math.max(0, L.max - v))} até o teto. Combinado: nada de compras novas no cartão.` };
+    if (L.yellow && v >= L.yellow) return { key: 'yellow', icon: '🟡', label: 'Atenção', msg: `Faltam ${fmt(L.red - v)} para o vermelho. Hora de segurar o que não é essencial.` };
+    return { key: 'green', icon: '🟢', label: 'Dentro do plano', msg: L.yellow ? `Ainda cabem ${fmt(L.yellow - v)} antes do amarelo · ${fmt(L.max - v)} até o teto.` : '' };
+  }
+  function meterHTML(v, compact) {
+    const L = limits(), st = billStatus(v);
+    const scale = Math.max(L.max * 1.06, v * 1.03) || 1, pct = x => Math.min(100, x / scale * 100);
+    const ticks = [[L.yellow, fmtShort(L.yellow)], [L.red, fmtShort(L.red)], [L.max, 'Teto ' + fmtShort(L.max)]].filter(t => t[0]);
+    // rótulos muito próximos se sobrepõem: mantém o da direita (o teto é o mais importante)
+    const labels = ticks.filter((t, i) => i === ticks.length - 1 || pct(ticks[i + 1][0]) - pct(t[0]) > (i + 1 === ticks.length - 1 ? 22 : 14));
+    return `
+      <div class="meter-head">
+        <div><div class="meter-label">${compact ? 'Teto da fatura' : 'Fatura de ' + monthName(month)}</div>
+        <div class="meter-value">${fmt(v)} <small>de ${fmt(L.max)}</small></div></div>
+        <span class="chip ${st.key}">${st.icon} ${st.label}</span>
+      </div>
+      <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${L.max}" aria-valuenow="${Math.round(v)}" aria-label="Fatura em relação ao teto">
+        <div class="zone green" style="left:0;width:${pct(L.yellow)}%"></div>
+        <div class="zone yellow" style="left:${pct(L.yellow)}%;width:${pct(L.red) - pct(L.yellow)}%"></div>
+        <div class="zone red" style="left:${pct(L.red)}%;width:${pct(L.max) - pct(L.red)}%"></div>
+        <div class="meter-fill ${st.key}" style="width:${pct(v)}%"></div>
+        ${ticks.map(([t]) => `<div class="tick-mark" style="left:${pct(t)}%"></div>`).join('')}
+      </div>
+      <div class="meter-ticks">${labels.map(([t, l]) => `<span style="left:${pct(t)}%">${l}</span>`).join('')}</div>
+      <p class="meter-msg">${st.msg}</p>`;
+  }
+  function renderBillMeter() {
+    const v = sum(txOf(month));
+    $('#billMeter').innerHTML = meterHTML(v) + `<div id="billHistory"></div>`;
+    $('#billMeter').className = 'card bill-card status-' + billStatus(v).key;
+    const months = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5)), L = limits();
+    Charts.groupedBars($('#billHistory'), months.map(m => monthName(m, true)), [{ name: 'Fatura', values: months.map(m => sum(txOf(m))), cls: 's1' }], fmt, fmtShort, {
+      height: 170,
+      refLines: [{ value: L.max, label: 'Teto', cls: 'max' }, { value: L.red, label: 'Vermelho', cls: 'red' }, { value: L.yellow, label: 'Amarelo', cls: 'yellow' }].filter(r => r.value),
+    });
+    $('#billMeterCompact').innerHTML = meterHTML(v, true);
+    $('#billMeterCompact').className = 'meter-compact status-' + billStatus(v).key;
+  }
+
   // ================= RESUMO =================
   function renderResumo() {
     const s = summary(month);
@@ -99,10 +144,8 @@
       { label: s.left >= 0 ? 'Sobra' : 'Sobra (negativa)', value: Math.max(0, s.left), cls: 's3' },
     ], s.income, fmt);
 
-    // categorias
-    const items = budgetItems(month).filter(i => i.value > 0 || i.budget).sort((a, b) => b.value - a.value);
-    if (items.length) Charts.categoryBars($('#catChart'), items, fmt, it => { goTab('cartao'); $('#txCatFilter').value = it.id; renderCartao(); });
-    else $('#catChart').innerHTML = '<p class="empty-list">Nenhum gasto neste mês ainda.</p>';
+    renderBillMeter();
+    renderCategories();
 
     // tendência
     const months = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5));
@@ -122,13 +165,99 @@
       : '<p class="empty-list">Nenhuma parcela futura encontrada 🎉</p>';
   }
 
-  function budgetItems(ym) {
+  function budgetItems(ym, scope = 'all') {
     const by = {};
     const add = (cat, v) => { (by[cat] = by[cat] || { v: 0, n: 0 }); by[cat].v += v; by[cat].n++; };
     txOf(ym).forEach(t => add(t.category || 'outros', t.amount));
-    fixedOf(ym).forEach(f => add(f.category || 'contas', f.amount));
+    if (scope === 'all') fixedOf(ym).forEach(f => add(f.category || 'contas', f.amount));
     return Cats.CATEGORIES.map(c => ({ id: c.id, name: c.name, emoji: c.emoji, value: by[c.id]?.v || 0, count: by[c.id]?.n || 0, budget: +D().budgets[c.id] || 0 }));
   }
+
+  // ================= CATEGORIAS =================
+  let catScope = 'card';
+  document.querySelectorAll('.seg-ctl button').forEach(b => b.addEventListener('click', () => {
+    catScope = b.dataset.scope;
+    document.querySelectorAll('.seg-ctl button').forEach(x => x.classList.toggle('on', x === b));
+    renderCategories();
+  }));
+
+  /** Categorias do mês com % do total e média dos 3 meses anteriores (só meses com dados). */
+  function categoryItems(ym, scope) {
+    const cur = budgetItems(ym, scope);
+    const total = sum(cur, i => i.value) || 1;
+    const prevMonths = [1, 2, 3].map(k => addMonths(ym, -k)).filter(m => txOf(m).length);
+    const prev = prevMonths.map(m => budgetItems(m, scope));
+    return cur.map((it, i) => ({
+      ...it,
+      pct: Math.round(it.value / total * 100),
+      avg: prev.length ? sum(prev, p => p[i].value) / prev.length : 0,
+      prevValue: prev.length && prevMonths[0] === addMonths(ym, -1) ? prev[0][i].value : 0,
+      hasHistory: prev.length > 0,
+    }));
+  }
+
+  function renderCategories() {
+    const items = categoryItems(month, catScope).filter(i => i.value > 0 || i.budget).sort((a, b) => b.value - a.value);
+    const spent = items.filter(i => i.value > 0);
+    if (!spent.length) { $('#catChart').innerHTML = '<p class="empty-list">Nenhum gasto neste mês ainda.</p>'; $('#catInsight').textContent = ''; return; }
+    const top = spent[0], top2 = spent.slice(0, 2);
+    const rising = spent.filter(i => i.avg > 0 && i.value > i.avg * 1.25 && i.value - i.avg > 150).sort((a, b) => (b.value - b.avg) - (a.value - a.avg))[0];
+    let txt = `<b>${top.emoji} ${top.name}</b> é onde mais gastamos: ${fmt(top.value)} (${top.pct}% do total).`;
+    if (top2.length === 2) txt += ` Junto com ${top2[1].name}, são ${top.pct + top2[1].pct}% dos gastos.`;
+    if (rising) txt += ` <br>📈 <b>${rising.name}</b> está ${fmt(rising.value - rising.avg)} acima da média dos últimos meses.`;
+    $('#catInsight').innerHTML = txt;
+    Charts.categoryBars($('#catChart'), items, fmt, it => openCategory(it.id));
+  }
+
+  /** Nome "limpo" do estabelecimento para agrupar (sem parcela, sem código). */
+  const merchantLabel = d => d.replace(/\s*-?\s*parcela\s*\d+.*$/i, '').replace(/\s+\d{1,2}\s*\/\s*\d{1,2}\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+
+  function openCategory(catId) {
+    const c = Cats.byId[catId];
+    const it = categoryItems(month, catScope).find(i => i.id === catId);
+    const txs = txOf(month).filter(t => t.category === catId);
+    const fx = catScope === 'all' ? fixedOf(month).filter(f => (f.category || 'contas') === catId) : [];
+    const billTotal = sum(txOf(month));
+    // estabelecimentos
+    const groups = {};
+    txs.forEach(t => { const k = Cats.merchantKey(t.description) || t.description; const g = groups[k] = groups[k] || { name: merchantLabel(t.description), v: 0, n: 0 }; g.v += t.amount; g.n++; });
+    fx.forEach(f => { groups['fx' + f.id] = { name: f.description + ' (fixa)', v: f.amount, n: 1 }; });
+    const merch = Object.values(groups).sort((a, b) => b.v - a.v);
+    const mMax = Math.max(1, ...merch.map(m => m.v));
+    const months = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5));
+    const delta = (a, b) => b ? `${a >= b ? '▲' : '▼'} ${Math.abs(Math.round((a / b - 1) * 100))}%` : '—';
+    const biggest = [...txs].sort((a, b) => b.amount - a.amount).slice(0, 6);
+    $('#sheetBody').innerHTML = `
+      <div class="sheet-head"><h2>${c.emoji} ${c.name}</h2><button class="icon-btn" id="sheetClose" aria-label="Fechar">✕</button></div>
+      <div class="sheet-total">${fmt(it.value)}</div>
+      <p class="muted">${monthName(month)} · ${catScope === 'card' && billTotal ? `${Math.round(it.value / billTotal * 100)}% da fatura` : `${it.pct}% dos gastos`}</p>
+      <div class="kpis compact">
+        <div class="kpi"><span>Mês anterior</span><b>${fmt(it.prevValue)}</b><small>${it.prevValue ? delta(it.value, it.prevValue) : ''}</small></div>
+        <div class="kpi"><span>Média 3 meses</span><b>${fmt(it.avg)}</b><small>${it.avg ? delta(it.value, it.avg) : ''}</small></div>
+        <div class="kpi"><span>Ticket médio</span><b>${fmt(it.count ? it.value / it.count : 0)}</b><small>${it.count} lançamento${it.count === 1 ? '' : 's'}</small></div>
+      </div>
+      ${it.budget ? `<p class="${it.value > it.budget ? 'warn-line' : 'muted'}">Limite: ${fmt(it.budget)} · ${it.value > it.budget ? `⛔ ${fmt(it.value - it.budget)} acima` : `restam ${fmt(it.budget - it.value)}`}</p>` : ''}
+      <h3>Últimos 6 meses</h3>
+      <div id="catHistory"></div>
+      <h3>Onde mais gastamos</h3>
+      <div class="merchants">${merch.slice(0, 8).map(m => `
+        <div class="merchant"><div class="catrow-top"><span class="ellipsis">${esc(m.name)}</span><span class="num">${fmt(m.v)}</span></div>
+        <div class="track"><div class="fill" style="width:${m.v / mMax * 100}%"></div></div>
+        <div class="catrow-meta"><span>${m.n}× · ${Math.round(m.v / (it.value || 1) * 100)}% da categoria</span></div></div>`).join('') || '<p class="empty-list">Sem lançamentos.</p>'}
+      </div>
+      ${biggest.length ? `<h3>Maiores lançamentos</h3><ul class="txlist">${biggest.map(t => `<li><div class="li-main"><div class="li-title">${esc(t.description)}</div><div class="li-sub">${new Date(t.date + 'T12:00').toLocaleDateString('pt-BR')}</div></div><span class="li-amount">${fmtExact(t.amount)}</span></li>`).join('')}</ul>` : ''}
+      <div class="btn-row sheet-actions">
+        <button class="btn" id="sheetSeeAll">Ver todos na aba Cartão</button>
+        <button class="btn secondary" id="sheetBudget">${it.budget ? 'Mudar limite' : 'Definir limite'}</button>
+      </div>`;
+    const dlg = $('#sheet');
+    dlg.showModal();
+    Charts.groupedBars($('#catHistory'), months.map(m => monthName(m, true)), [{ name: c.name, values: months.map(m => budgetItems(m, catScope).find(x => x.id === catId).value), cls: 's1' }], fmt, fmtShort, { height: 160, refLines: it.budget ? [{ value: it.budget, label: 'Limite', cls: 'max' }] : [] });
+    $('#sheetClose').onclick = () => dlg.close();
+    $('#sheetSeeAll').onclick = () => { dlg.close(); goTab('cartao'); $('#txCatFilter').value = catId; renderCartao(); };
+    $('#sheetBudget').onclick = () => { dlg.close(); goTab('metas'); const inp = document.querySelector(`#budgetForm input[data-cat="${catId}"]`); if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); } };
+  }
+  $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.target.close(); });
 
   /** Parcelas restantes das compras da fatura mais recente até `ym` (por cartão). */
   function installmentsAhead(ym, n) {
@@ -154,37 +283,77 @@
   ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
   dz.addEventListener('drop', e => e.dataTransfer.files[0] && readStatement(e.dataTransfer.files[0]));
 
-  async function readStatement(file) {
+  async function readStatement(file, password) {
+    const box = $('#importPreview');
     try {
       const buf = await file.arrayBuffer();
-      let text = new TextDecoder('utf-8').decode(buf);
-      if (text.includes('�')) text = new TextDecoder('windows-1252').decode(buf); // arquivos antigos de banco
-      const { rows, skippedPayments } = Importer.parseStatement(text, file.name);
-      if (!rows.length) throw new Error('Nenhum lançamento encontrado no arquivo.');
-      const fromName = file.name.match(/(20\d{2})[-_]?(\d{2})/);
-      const lastDate = rows.map(r => r.date).sort().pop();
-      const guess = fromName ? `${fromName[1]}-${fromName[2]}` : addMonths(lastDate.slice(0, 7), 1);
-      pendingImport = rows;
-      const cards = [...new Set(D().transactions.map(t => t.card))];
-      $('#importPreview').hidden = false;
-      $('#importPreview').innerHTML = `<div class="preview-box">
-        <p style="margin:0 0 10px">📄 <b>${esc(file.name)}</b><br>${rows.length} lançamentos · total <b>${fmt(sum(rows))}</b>
-        ${skippedPayments ? `<br><small class="muted">${skippedPayments} pagamento(s) de fatura ignorado(s)</small>` : ''}</p>
-        <div class="grid2">
-          <label class="field">Fatura de (mês de vencimento)<input type="month" id="impMonth" value="${guess}"></label>
-          <label class="field">Cartão<input type="text" id="impCard" list="cardList" value="${esc(cards[0] || 'Cartão principal')}"><datalist id="cardList">${cards.map(c => `<option>${esc(c)}</option>`).join('')}</datalist></label>
-        </div>
-        <div class="btn-row"><button class="btn" id="impConfirm">Importar</button><button class="btn secondary" id="impCancel">Cancelar</button></div>
-      </div>`;
-      $('#impConfirm').onclick = () => {
-        const bm = $('#impMonth').value || guess;
-        const r = Store.importTransactions(pendingImport, bm, $('#impCard').value.trim() || 'Cartão');
-        pendingImport = null; $('#importPreview').hidden = true; fileInput.value = '';
-        month = bm; render();
-        toast(`✅ ${r.added} lançamentos importados${r.dup ? ` · ${r.dup} repetidos ignorados` : ''}`);
-      };
-      $('#impCancel').onclick = () => { pendingImport = null; $('#importPreview').hidden = true; fileInput.value = ''; };
-    } catch (err) { toast('⚠️ ' + err.message); }
+      const isPDF = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+      let result;
+      if (isPDF) {
+        box.hidden = false; box.innerHTML = '<div class="preview-box">⏳ Lendo o PDF…</div>';
+        try { result = await Importer.parsePDF(buf, password); }
+        catch (err) {
+          if (err && err.name === 'PasswordException') return askPdfPassword(file, !!password);
+          throw err;
+        }
+      } else {
+        let text = new TextDecoder('utf-8').decode(buf);
+        if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buf); // arquivos antigos de banco
+        result = Importer.parseStatement(text, file.name);
+        if (!result.rows.length) throw new Error('Nenhum lançamento encontrado no arquivo.');
+      }
+      showImportPreview(file, result);
+    } catch (err) { box.hidden = true; toast('⚠️ ' + (err.message || 'Não foi possível ler o arquivo')); }
+  }
+
+  // alguns bancos protegem o PDF com senha (ex.: dígitos do CPF) — quem digita é o próprio usuário
+  function askPdfPassword(file, wrong) {
+    const box = $('#importPreview');
+    box.hidden = false;
+    box.innerHTML = `<div class="preview-box">
+      <p style="margin:0 0 10px">🔒 <b>${esc(file.name)}</b> está protegido por senha.${wrong ? ' <span class="warn-line">Senha incorreta, tentem de novo.</span>' : ''}<br><small class="muted">Geralmente são os primeiros dígitos do CPF. A senha só é usada para abrir o arquivo aqui e não é guardada.</small></p>
+      <form id="pdfPwForm" class="pw-row"><input type="password" id="pdfPw" autocomplete="off" placeholder="Senha do PDF" required><button class="btn">Abrir</button></form></div>`;
+    $('#pdfPw').focus();
+    $('#pdfPwForm').onsubmit = e => { e.preventDefault(); readStatement(file, $('#pdfPw').value); };
+  }
+
+  function showImportPreview(file, { rows, skippedPayments, billMonth, statedTotal }) {
+    const fromName = file.name.match(/(20\d{2})[-_]?(\d{2})/);
+    const lastDate = rows.map(r => r.date).sort().pop();
+    const guess = billMonth || (fromName ? `${fromName[1]}-${fromName[2]}` : addMonths(lastDate.slice(0, 7), 1));
+    const total = sum(rows);
+    let check = '';
+    if (statedTotal != null) {
+      const diff = statedTotal - total;
+      check = Math.abs(diff) < 1
+        ? `<div class="check-ok">✅ Confere com o total da fatura no PDF (${fmtExact(statedTotal)}).</div>`
+        : `<div class="check-warn">⚠️ O PDF informa ${fmtExact(statedTotal)} e eu li ${fmtExact(total)} (diferença de ${fmtExact(Math.abs(diff))}). Pode ser saldo anterior, juros ou um lançamento que não reconheci. Confiram a lista.</div>`;
+    }
+    pendingImport = rows;
+    const cards = [...new Set(D().transactions.map(t => t.card))];
+    const box = $('#importPreview');
+    box.hidden = false;
+    box.innerHTML = `<div class="preview-box">
+      <p style="margin:0 0 10px">📄 <b>${esc(file.name)}</b><br>${rows.length} lançamentos · total <b>${fmtExact(total)}</b>
+      ${skippedPayments ? `<br><small class="muted">${skippedPayments} pagamento(s) de fatura ignorado(s)</small>` : ''}</p>
+      ${check}
+      <details class="table-view" ${/\.pdf$/i.test(file.name) ? 'open' : ''}><summary>Ver lançamentos lidos (${rows.length})</summary>
+        <div class="preview-list"><table>${[...rows].sort((a, b) => a.date.localeCompare(b.date)).map(r => `<tr><td>${r.date.slice(8, 10)}/${r.date.slice(5, 7)}</td><td class="pl-desc">${esc(r.desc)}</td><td>${fmtExact(r.amount)}</td></tr>`).join('')}</table></div>
+      </details>
+      <div class="grid2">
+        <label class="field">Fatura de (mês de vencimento)<input type="month" id="impMonth" value="${guess}"></label>
+        <label class="field">Cartão<input type="text" id="impCard" list="cardList" value="${esc(cards[0] || 'Cartão principal')}"><datalist id="cardList">${cards.map(c => `<option>${esc(c)}</option>`).join('')}</datalist></label>
+      </div>
+      <div class="btn-row"><button class="btn" id="impConfirm">Importar</button><button class="btn secondary" id="impCancel">Cancelar</button></div>
+    </div>`;
+    $('#impConfirm').onclick = () => {
+      const bm = $('#impMonth').value || guess;
+      const r = Store.importTransactions(pendingImport, bm, $('#impCard').value.trim() || 'Cartão');
+      pendingImport = null; box.hidden = true; fileInput.value = '';
+      month = bm; render();
+      toast(`✅ ${r.added} lançamentos importados${r.dup ? ` · ${r.dup} repetidos ignorados` : ''}`);
+    };
+    $('#impCancel').onclick = () => { pendingImport = null; box.hidden = true; fileInput.value = ''; };
   }
 
   $('#txCatFilter').innerHTML += catOptions('').replace(/selected/g, '');
@@ -207,7 +376,7 @@
           <div class="li-sub">${new Date(t.date + 'T12:00').toLocaleDateString('pt-BR')}${t.installment ? `<span class="pill">${t.installment.cur}/${t.installment.total}</span>` : ''}${multiCard ? `<span class="pill">${esc(t.card)}</span>` : ''}</div>
           <select class="cat-select" aria-label="Categoria">${catOptions(t.category)}</select>
         </div>
-        <span class="li-amount ${t.amount < 0 ? 'neg' : ''}">${fmt(t.amount)}</span>
+        <span class="li-amount ${t.amount < 0 ? 'neg' : ''}">${fmtExact(t.amount)}</span>
         <button class="li-del" aria-label="Excluir">×</button>
       </li>`).join('')
       : `<li class="empty-list">${all.length ? 'Nada encontrado com esse filtro.' : 'Nenhum lançamento nesta fatura. Importem o arquivo acima ou adicionem manualmente.'}</li>`;
@@ -282,6 +451,9 @@
   // ================= METAS =================
   function renderMetas() {
     const st = D().settings;
+    const L = limits();
+    $('#limitYellow').value = L.yellow || ''; $('#limitRed').value = L.red || ''; $('#limitMax').value = L.max || '';
+    $('#limitPreview').innerHTML = `<div class="meter-compact status-${billStatus(sum(txOf(month))).key}">${meterHTML(sum(txOf(month)), true)}</div>`;
     $('#goalPct').value = st.savingsGoalPct; $('#goalPctOut').textContent = ` ${st.savingsGoalPct}% · ${fmt(summary(month).income * st.savingsGoalPct / 100)}/mês`;
     $('#targetName').value = st.savingsTargetName || ''; $('#targetValue').value = st.savingsTarget || '';
     const totalSaved = sum(D().savings);
@@ -296,6 +468,12 @@
       : '<li class="empty-list">Ainda nada registrado. Cada real guardado conta! 💪</li>';
     $('#budgetForm').innerHTML = Cats.CATEGORIES.map(c => `<label class="field">${c.emoji} ${c.name}<input type="number" inputmode="decimal" min="0" step="50" data-cat="${c.id}" value="${D().budgets[c.id] || ''}" placeholder="sem limite"></label>`).join('');
   }
+  ['#limitYellow', '#limitRed', '#limitMax'].forEach(sel => $(sel).addEventListener('change', () => {
+    const y = +$('#limitYellow').value || 0, r = +$('#limitRed').value || 0, m = +$('#limitMax').value || 0;
+    if (!m) return toast('Definam o teto máximo');
+    if ((y && r && y >= r) || (r && r > m) || (y && y > m)) return toast('⚠️ Use: amarelo < vermelho ≤ teto');
+    D().settings.billLimit = { yellow: y, red: r, max: m }; Store.save(); render(); toast('Teto salvo');
+  }));
   $('#goalPct').oninput = e => { D().settings.savingsGoalPct = +e.target.value; Store.save(); render(); };
   $('#targetName').onchange = e => { D().settings.savingsTargetName = e.target.value; Store.save(); render(); };
   $('#targetValue').onchange = e => { D().settings.savingsTarget = +e.target.value || 0; Store.save(); render(); };

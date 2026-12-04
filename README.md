@@ -8,14 +8,15 @@ Funciona no navegador do celular e do computador, pode ser **instalado na tela i
 
 | Aba | Para quê |
 |---|---|
-| 📊 **Resumo** | Quanto sobra no mês, % da renda que vai para o cartão, alertas (fatura alta, limite estourado, meta de economia), para onde vai a renda, gastos por categoria vs. limite, comparação dos últimos 6 meses e **parcelas já comprometidas** nas próximas faturas. |
-| 💳 **Cartão** | Importa a fatura (CSV ou OFX) exportada do app do banco, categoriza tudo automaticamente, permite corrigir a categoria (e aprender para os próximos), buscar, filtrar e lançar gastos manuais/parcelados. |
+| 📊 **Resumo** | **Teto da fatura** (verde → amarelo → vermelho, com histórico de 6 meses), quanto sobra no mês, alertas, para onde vai a renda, **onde estamos gastando mais** (ranking por categoria com % e variação vs. média; toque para ver estabelecimentos, histórico e maiores gastos), comparação dos últimos 6 meses e **parcelas já comprometidas**. |
+| 💳 **Cartão** | Importa a fatura em **PDF**, CSV ou OFX, categoriza tudo automaticamente, permite corrigir a categoria (e aprender para os próximos), buscar, filtrar e lançar gastos manuais/parcelados. |
 | 💰 **Renda & Fixas** | Salário de cada um (recorrente ou avulso) e contas fixas fora do cartão (aluguel, condomínio, luz…). |
-| 🎯 **Metas** | % da renda para guardar, objetivo (ex.: casamento) com barra de progresso e previsão, registro do que foi guardado e limite mensal por categoria. |
+| 🎯 **Metas** | Teto da fatura e faixas de alerta (padrão: amarelo R$ 10 mil, vermelho R$ 13 mil, teto R$ 15 mil), % da renda para guardar, objetivo (ex.: casamento) com barra de progresso e previsão, registro do que foi guardado e limite mensal por categoria. |
 | ⚙️ **Ajustes** | Nomes, moeda (R$, €, US$), backup/compartilhamento entre os dois celulares. |
 
 ## Como importar a fatura
 
+- **PDF (mais fácil):** o PDF da fatura que chega por e-mail ou que o app do banco deixa baixar. Funciona com layout de uma ou duas colunas e com PDF protegido por senha (a senha é pedida na hora e não é guardada). O app confere a soma com o "total desta fatura" do PDF e avisa se houver diferença. PDFs escaneados (imagem) não funcionam, nesse caso use CSV.
 - **Nubank:** app → Cartão → Fatura → ⋯ → *Exportar fatura (CSV)* (chega por e-mail).
 - **Inter, C6, Itaú, Bradesco, Santander, bancos europeus:** procurem “Exportar extrato/fatura” em **CSV** ou **OFX** no internet banking.
 - O app detecta sozinho as colunas de data, descrição e valor (`,` ou `;`, `1.234,56` ou `1,234.56`), ignora o “pagamento recebido”, trata estornos e reconhece parcelas (`3/10`, `Parcela 3 de 10`).
@@ -50,7 +51,8 @@ Hoje cada aparelho guarda os próprios dados. Para sincronizar: **Ajustes → Ex
 index.html            # telas
 styles.css            # visual (claro/escuro automático, estilo iOS)
 js/categories.js      # categorias + regras de classificação automática
-js/importer.js        # leitura de CSV/OFX
+js/importer.js        # leitura de PDF/CSV/OFX
+vendor/pdfjs/         # PDF.js (Mozilla, Apache-2.0), carregado só quando um PDF é aberto
 js/store.js           # dados (localStorage) + backup JSON
 js/charts.js          # gráficos SVG sem bibliotecas
 js/demo.js            # dados de exemplo
@@ -58,7 +60,7 @@ js/app.js             # lógica das telas
 sw.js, manifest.webmanifest, icons/  # PWA (instalável/offline)
 ```
 
-Sem dependências e sem etapa de build: é só HTML, CSS e JavaScript.
+Sem etapa de build: é só HTML, CSS e JavaScript. A única biblioteca é o PDF.js, embutida em `vendor/`.
 
 ## Próximos passos (roadmap)
 

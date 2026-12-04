@@ -23,7 +23,7 @@
       ['IFOOD *RESTAURANTE', 40, 140, 9], ['UBER *TRIP', 15, 55, 8], ['SUPERMERCADO PAO DE ACUCAR', 120, 480, 5],
       ['CARREFOUR', 90, 350, 3], ['NETFLIX.COM', 55.9, 55.9, 1], ['SPOTIFY', 34.9, 34.9, 1], ['AMAZON MARKETPLACE', 60, 400, 3],
       ['DROGASIL', 30, 160, 2], ['RESTAURANTE OUTBACK', 180, 320, 1], ['POSTO SHELL', 150, 260, 2], ['STARBUCKS', 18, 45, 4],
-      ['SHOPEE', 40, 180, 2], ['CINEMARK INGRESSO', 60, 90, 1],
+      ['SHOPEE', 40, 180, 2], ['CINEMARK INGRESSO', 60, 90, 1], ['RENNER LOJA SHOPPING', 90, 380, 2], ['ZARA BRASIL', 150, 450, 1], ['RESTAURANTE MADERO', 120, 260, 2],
     ];
     const tx = [];
     months.forEach((bm, mi) => {

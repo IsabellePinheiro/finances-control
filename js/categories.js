@@ -8,13 +8,14 @@
     { id: 'restaurantes', name: 'Restaurantes & Delivery', emoji: '🍽️', keywords: ['ifood', 'rappi', 'uber eats', 'ubereats', 'lieferando', 'foodora', 'wolt', 'restaur', 'lanchon', 'pizz', 'burger', 'mcdonald', 'starbucks', 'cafe', 'padaria', 'bar ', 'sushi', 'kebab', 'bistro'] },
     { id: 'transporte', name: 'Transporte', emoji: '🚗', keywords: ['uber', '99 ', '99app', 'posto', 'shell', 'ipiranga', 'petrobras', 'combust', 'estacion', 'sem parar', 'conectcar', 'wiener linien', 'oebb', 'obb', 'bolt', 'taxi', 'parking', 'omv', 'bp '] },
     { id: 'assinaturas', name: 'Assinaturas', emoji: '📺', keywords: ['netflix', 'spotify', 'prime video', 'amazon prime', 'disney', 'hbo', 'max.com', 'apple.com', 'icloud', 'google one', 'youtube', 'deezer', 'globoplay', 'paramount', 'chatgpt', 'openai', 'claude', 'anthropic', 'adobe', 'microsoft'] },
-    { id: 'compras', name: 'Compras', emoji: '🛍️', keywords: ['amazon', 'mercadolivre', 'mercado livre', 'mercadopago', 'shopee', 'shein', 'aliexpress', 'magalu', 'magazine luiza', 'americanas', 'renner', 'riachuelo', 'c&a', 'zara', 'h&m', 'decathlon', 'temu', 'zalando'] },
+    { id: 'compras', name: 'Compras online', emoji: '📦', keywords: ['amazon', 'amzn', 'mercadolivre', 'mercado livre', 'mercadopago', 'mp *', 'shopee', 'shein', 'aliexpress', 'magalu', 'magazine luiza', 'americanas', 'temu', 'zalando', 'ebay', 'kabum', 'netshoes', 'dafiti', 'casas bahia', 'pontofrio', 'submarino'] },
+    { id: 'varejo', name: 'Varejo & Lojas', emoji: '🛍️', keywords: ['renner', 'riachuelo', 'c&a', 'cea ', 'zara', 'h&m', 'hm ', 'decathlon', 'centauro', 'pernambucanas', 'marisa', 'hering', 'havaianas', 'nike', 'adidas', 'puma', 'primark', 'kik ', 'mango', 'uniqlo', 'lojas', 'loja ', 'shopping', 'boticario', 'natura', 'sephora', 'douglas', 'bipa', 'mediamarkt', 'media markt', 'saturn', 'fnac', 'kalunga', 'thalia', 'muller'] },
     { id: 'saude', name: 'Saúde & Beleza', emoji: '💊', keywords: ['farmac', 'drogasil', 'droga raia', 'drogaria', 'pague menos', 'apotheke', 'hospital', 'clinic', 'laborat', 'medic', 'odonto', 'academia', 'smartfit', 'gym', 'salao', 'barbear'] },
     { id: 'lazer', name: 'Lazer & Viagem', emoji: '✈️', keywords: ['airbnb', 'booking', 'hotel', 'latam', 'gol linhas', 'azul linhas', 'ryanair', 'austrian', 'lufthansa', 'wizz', 'decolar', 'cinema', 'ingresso', 'sympla', 'eventim', 'steam', 'playstation', 'xbox'] },
     { id: 'casa', name: 'Casa', emoji: '🏠', keywords: ['leroy', 'ikea', 'tok&stok', 'telhanorte', 'obi ', 'hornbach', 'casas bahia', 'mobly', 'xxxlutz'] },
     { id: 'contas', name: 'Contas & Moradia', emoji: '💡', keywords: ['aluguel', 'condominio', 'energia', 'enel', 'cemig', 'light ', 'sabesp', 'agua', 'internet', 'vivo', 'claro', 'tim ', 'oi ', 'net ', 'wien energie', 'a1 ', 'magenta', 'drei'] },
     { id: 'educacao', name: 'Educação', emoji: '📚', keywords: ['udemy', 'alura', 'coursera', 'escola', 'faculdade', 'curso', 'livraria', 'duolingo'] },
-    { id: 'outros', name: 'Outros', emoji: '📦', keywords: [] },
+    { id: 'outros', name: 'Outros', emoji: '🧾', keywords: [] },
   ];
 
   const byId = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));

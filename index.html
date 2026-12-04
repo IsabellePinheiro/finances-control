@@ -37,6 +37,8 @@
         <button class="btn secondary" id="loadDemo">Ver como fica com dados de exemplo</button>
       </div>
 
+      <div class="card bill-card" id="billMeter"></div>
+
       <div class="hero card">
         <div class="hero-label" id="heroLabel">Sobra do mês</div>
         <div class="hero-value" id="heroValue">—</div>
@@ -58,8 +60,16 @@
       </div>
 
       <div class="card">
-        <h3>Gastos por categoria <small>(cartão + fixas)</small></h3>
+        <div class="row-between wrap">
+          <h3>Onde estamos gastando mais</h3>
+          <div class="seg-ctl" role="group" aria-label="O que incluir">
+            <button type="button" data-scope="card" class="on">Só cartão</button>
+            <button type="button" data-scope="all">Cartão + fixas</button>
+          </div>
+        </div>
+        <p class="insight" id="catInsight"></p>
         <div id="catChart"></div>
+        <p class="muted small-note">Toque numa categoria para ver o detalhe: estabelecimentos, histórico e maiores gastos.</p>
       </div>
 
       <div class="card">
@@ -79,10 +89,10 @@
     <section id="tab-cartao" class="tab">
       <div class="card">
         <h3>Importar fatura do cartão</h3>
-        <p class="muted">Exportem a fatura no app do banco (Nubank: <i>Fatura → ⋯ → Exportar CSV</i>; outros: “Exportar extrato” em CSV ou OFX) e escolham o arquivo aqui. O arquivo é lido só neste aparelho.</p>
+        <p class="muted">Pode ser o <b>PDF da fatura</b> (o mesmo que chega por e-mail ou que vocês baixam no app do banco), ou <b>CSV/OFX</b> exportado pelo app. O arquivo é lido só neste aparelho, nada é enviado.</p>
         <label class="dropzone" id="dropzone">
-          <input type="file" id="fileInput" accept=".csv,.ofx,.txt,text/csv" hidden>
-          <span>📄 Toque para escolher o arquivo<br><small>ou arraste aqui (CSV / OFX)</small></span>
+          <input type="file" id="fileInput" accept=".pdf,.csv,.ofx,.txt,application/pdf,text/csv" hidden>
+          <span>📄 Toque para escolher o arquivo<br><small>ou arraste aqui (PDF, CSV ou OFX)</small></span>
         </label>
         <div id="importPreview" hidden></div>
       </div>
@@ -92,6 +102,7 @@
           <h3>Fatura de <span id="billMonthLabel"></span></h3>
           <button class="btn small" id="addTxBtn">+ Gasto</button>
         </div>
+        <div id="billMeterCompact"></div>
         <div class="kpis compact">
           <div class="kpi"><span>Total</span><b id="billTotal">—</b></div>
           <div class="kpi"><span>Lançamentos</span><b id="billCount">—</b></div>
@@ -123,6 +134,16 @@
 
     <!-- METAS -->
     <section id="tab-metas" class="tab">
+      <div class="card">
+        <h3>Teto da fatura do cartão</h3>
+        <p class="muted">O valor máximo que a fatura pode chegar no mês, e a partir de quanto o painel acende o alerta.</p>
+        <div class="limit-grid">
+          <label class="field">🟡 Amarelo a partir de<input type="number" inputmode="decimal" min="0" step="500" id="limitYellow"></label>
+          <label class="field">🔴 Vermelho a partir de<input type="number" inputmode="decimal" min="0" step="500" id="limitRed"></label>
+          <label class="field">⛔ Teto máximo<input type="number" inputmode="decimal" min="0" step="500" id="limitMax"></label>
+        </div>
+        <div id="limitPreview"></div>
+      </div>
       <div class="card">
         <h3>Nossa meta de economia</h3>
         <label class="field">Guardar por mês (% da renda)
@@ -178,6 +199,7 @@
     <button data-tab="ajustes"><span>⚙️</span>Ajustes</button>
   </nav>
 
+  <dialog id="sheet" class="sheet"><div id="sheetBody"></div></dialog>
   <dialog id="modal"><form method="dialog" id="modalForm"></form></dialog>
   <div id="toast" class="toast" role="status"></div>
 

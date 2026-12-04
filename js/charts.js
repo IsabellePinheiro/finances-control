@@ -41,11 +41,13 @@
   }
 
   /** Barras agrupadas por mês. series: [{name, values[], cls}] */
-  function groupedBars(container, labels, series, fmt, fmtShort) {
+  function groupedBars(container, labels, series, fmt, fmtShort, opts) {
+    opts = opts || {};
+    const refs = opts.refLines || [];
     container.innerHTML = '';
-    const W = Math.max(300, container.clientWidth || 640), H = 220, m = { t: 12, r: 8, b: 28, l: 52 };
+    const W = Math.max(300, container.clientWidth || 640), H = opts.height || 220, m = { t: 12, r: refs.length ? 62 : 8, b: 28, l: 52 };
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img' }, container);
-    const max = niceMax(Math.max(1, ...series.flatMap(s => s.values)));
+    const max = niceMax(Math.max(1, ...series.flatMap(s => s.values), ...refs.map(r => r.value)));
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
     const y = v => m.t + ih - (v / max) * ih;
     for (let i = 0; i <= 4; i++) {
@@ -64,9 +66,19 @@
       bindTip(hit, `<b>${lab}</b>` + series.map(ss => `<div><i class="sw ${ss.cls}"></i>${ss.name}: <b>${fmt(ss.values[i] || 0)}</b></div>`).join(''));
       el('text', { x: m.l + i * gw + gw / 2, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = lab;
     });
-    const legend = document.createElement('div'); legend.className = 'legend';
-    legend.innerHTML = series.map(s => `<span><i class="sw ${s.cls}"></i>${s.name}</span>`).join('');
-    container.appendChild(legend);
+    // linhas de referência (ex.: teto da fatura) com rótulo à direita
+    let lastY = -99;
+    [...refs].sort((a, b) => b.value - a.value).forEach(r => {
+      const yy = y(r.value);
+      el('line', { x1: m.l, x2: W - m.r + 4, y1: yy, y2: yy, class: 'ref ' + (r.cls || '') }, svg);
+      const ly = Math.max(yy + 4, lastY + 13); lastY = ly;
+      el('text', { x: W - m.r + 8, y: ly, class: 'ref-label' }, svg).textContent = r.label;
+    });
+    if (series.length > 1) {
+      const legend = document.createElement('div'); legend.className = 'legend';
+      legend.innerHTML = series.map(s => `<span><i class="sw ${s.cls}"></i>${s.name}</span>`).join('');
+      container.appendChild(legend);
+    }
   }
 
   /** Barra única dividida: para onde vai a renda. parts: [{label, value, cls}] */
@@ -89,22 +101,27 @@
     container.appendChild(legend);
   }
 
-  /** Lista de categorias com barras horizontais e limite (orçamento). */
+  /** Ranking de categorias: barra horizontal, % do total, variação vs média e limite. */
   function categoryBars(container, items, fmt, onClick) {
     container.innerHTML = '';
     const max = Math.max(1, ...items.map(i => Math.max(i.value, i.budget || 0)));
-    items.forEach(it => {
+    items.forEach((it, idx) => {
       const row = document.createElement('button'); row.className = 'catrow'; row.type = 'button';
       const over = it.budget && it.value > it.budget;
       const near = it.budget && !over && it.value > it.budget * 0.85;
-      const status = over ? `<span class="status critical">⛔ ${fmt(it.value - it.budget)} acima</span>`
+      const status = over ? `<span class="status critical">⛔ ${fmt(it.value - it.budget)} acima do limite</span>`
         : near ? `<span class="status warning">⚠️ perto do limite</span>` : '';
+      let trend = '';
+      if (it.avg > 0 && it.value > 0) {
+        const d = Math.round((it.value / it.avg - 1) * 100);
+        trend = Math.abs(d) < 5 ? '≈ média' : d > 0 ? `<b class="${d >= 25 ? 'up' : ''}">▲ ${d}%</b> vs média` : `▼ ${-d}% vs média`;
+      } else if (it.value > 0 && it.avg === 0 && it.hasHistory) trend = 'novo este mês';
       row.innerHTML = `
-        <div class="catrow-top"><span>${it.emoji} ${it.name}</span><span class="num">${fmt(it.value)}${it.budget ? ` <small>/ ${fmt(it.budget)}</small>` : ''}</span></div>
+        <div class="catrow-top"><span class="catname"><span class="rank">${idx + 1}</span>${it.emoji} ${it.name}</span><span class="num">${fmt(it.value)}${it.budget ? ` <small>/ ${fmt(it.budget)}</small>` : ''}</span></div>
         <div class="track"><div class="fill ${over ? 'over' : ''}" style="width:${(it.value / max) * 100}%"></div>
         ${it.budget ? `<div class="limit" style="left:${(it.budget / max) * 100}%"></div>` : ''}</div>
+        <div class="catrow-meta"><span>${it.pct}% do total · ${it.count} lançamento${it.count === 1 ? '' : 's'}</span><span>${trend}</span></div>
         ${status}`;
-      bindTip(row, `<b>${it.name}</b><div>${fmt(it.value)} · ${it.count} lançamento(s)</div>${it.budget ? `<div>Limite: ${fmt(it.budget)}</div>` : ''}`);
       if (onClick) row.addEventListener('click', () => { hideTip(); onClick(it); });
       container.appendChild(row);
     });

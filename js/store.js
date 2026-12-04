@@ -6,7 +6,7 @@
 
   const DEFAULT = () => ({
     version: 1,
-    settings: { people: ['Eu', 'Meu noivo'], currency: 'BRL', locale: 'pt-BR', savingsGoalPct: 20, savingsTarget: 0, savingsTargetName: 'Nossa reserva' },
+    settings: { people: ['Eu', 'Meu noivo'], currency: 'BRL', locale: 'pt-BR', savingsGoalPct: 20, savingsTarget: 0, savingsTargetName: 'Nossa reserva', billLimit: { max: 15000, yellow: 10000, red: 13000 } },
     incomes: [],       // {id, person, description, amount, recurring, month?}
     fixed: [],         // {id, description, amount, category, dueDay, person}
     transactions: [],  // {id, date, description, amount, category, billMonth, card, installment, source}
@@ -20,6 +20,11 @@
   try { data = Object.assign(DEFAULT(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); }
   catch { data = DEFAULT(); }
   data.settings = Object.assign(DEFAULT().settings, data.settings);
+  // migração: "Compras" foi dividida em Compras online e Varejo & Lojas
+  if (!data.migratedVarejo) {
+    data.transactions.forEach(t => { if (t.category === 'compras' && !data.rules[Cats.merchantKey(t.description)] && Cats.categorize(t.description) === 'varejo') t.category = 'varejo'; });
+    data.migratedVarejo = true;
+  }
 
   const listeners = [];
   function save() {
@@ -42,14 +47,19 @@
     remove(list, id) { data[list] = data[list].filter(x => x.id !== id); save(); },
 
     importTransactions(rows, billMonth, card) {
-      const seen = new Set(data.transactions.map(txHash));
+      // conta quantas vezes cada lançamento já existe: duas corridas iguais no mesmo dia
+      // são legítimas, mas reimportar o mesmo arquivo não deve duplicar nada
+      const existing = {};
+      data.transactions.forEach(t => { const h = txHash(t); existing[h] = (existing[h] || 0) + 1; });
+      const incoming = {};
       let added = 0, dup = 0;
       for (const r of rows) {
         const t = { id: uid(), date: r.date, description: r.desc, amount: Math.round(r.amount * 100) / 100,
           category: Cats.categorize(r.desc, data.rules), billMonth, card: card || 'Cartão', installment: r.installment, source: 'import' };
         const h = txHash(t);
-        if (seen.has(h)) { dup++; continue; }
-        seen.add(h); data.transactions.push(t); added++;
+        incoming[h] = (incoming[h] || 0) + 1;
+        if (incoming[h] <= (existing[h] || 0)) { dup++; continue; }
+        data.transactions.push(t); added++;
       }
       save();
       return { added, dup };
