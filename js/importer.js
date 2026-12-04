@@ -100,7 +100,9 @@
   const isCredit = desc => CREDIT_RE.test(desc) && !NOT_CREDIT_RE.test(String(desc).trim());
   const applyCreditSign = r => (isCredit(r.desc) ? { ...r, amount: -Math.abs(r.amount) } : r);
 
-  const PAYMENT_RE = /pagamento (recebido|efetuado|de fatura|fatura)|pagto|payment received|zahlung erhalten|credito de pagamento/i;
+  const PAYMENT_RE = /pagamento (recebido|efetuado|de fatura|fatura|via|pix|em|deb|obrigado|antecipado)|^pagamento\b|pagto|pgto|pag\.? ?fatura|deb(ito|\.)? ?autom|cr[eé]dito de pagamento|inclus[aã]o de pagamento|payment (received|thank)|zahlung erhalten/i;
+  // crédito com a palavra "pagamento" no meio também é pagamento da fatura anterior, não estorno
+  const isPayment = r => PAYMENT_RE.test(r.desc) || (r.amount < 0 && /pagamento|pagto|pgto|payment|zahlung/i.test(r.desc));
 
   function installment(desc) {
     const m = Cats.normalize(desc).match(/(?:parcela\s*)?(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})(?!\d)/);
@@ -119,10 +121,10 @@
       const neg = rows.filter(r => r.amount < 0).length;
       if (neg > rows.length / 2) rows = rows.map(r => ({ ...r, amount: -r.amount }));
     }
-    const payments = rows.filter(r => PAYMENT_RE.test(r.desc));
-    rows = rows.filter(r => !PAYMENT_RE.test(r.desc) && r.amount !== 0);
+    const payments = rows.filter(isPayment);
+    rows = rows.filter(r => !isPayment(r) && r.amount !== 0);
     rows = rows.map(r => ({ ...applyCreditSign(r), installment: installment(r.desc) }));
-    return { rows, skippedPayments: payments.length };
+    return { rows: flagSuspicious(rows), skippedPayments: payments.length };
   }
 
   // ---------------------------------------------------------------- PDF
@@ -130,6 +132,7 @@
   const DATE_TOKEN = /(^|\s{2,}|\t)(\d{2})[\/.](\d{2})(?:[\/.](\d{2,4}))?(?=\s)|(^|\s{2,}|\t)(\d{1,2})\s?(jan|fev|feb|mar|mär|abr|apr|mai|may|jun|jul|ago|aug|set|sep|out|oct|okt|nov|dez|dec)[a-z]*\.?(?=\s)/gi;
   const AMOUNT = /([-−–]\s*)?(?:R\$|€|EUR|BRL)?\s?([-−–]\s*)?(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}(\s?[-−–])?(?![\d,])/g;
   const SKIP_RE = /^(total|subtotal|saldo|pagamento|pgto|limite|vencimento|fatura anterior|valor (total|minimo|m[ií]nimo)|encargos financeiros futuros|lan[cç]amentos|resumo|juros (do|de) rotativo previsto|pr[oó]xima fatura)/i;
+  const PREV_RE = /saldo anterior|fatura anterior|total da fatura anterior|valor da (última|ultima) fatura/i;
   const TOTAL_RE = /total (desta|da) fatura|total a pagar|valor total (da fatura|desta fatura)?|total de lan[cç]amentos|total da sua fatura/i;
 
   function amountsIn(s) {
@@ -146,11 +149,12 @@
     const ref = billMonth || (today || new Date()).toISOString().slice(0, 7);
     const [ry, rm] = ref.split('-').map(Number);
 
-    let statedTotal = null;
+    let statedTotal = null, previousBalance = null, skippedPayments = 0;
     const rows = [];
     for (const raw of lines) {
       const line = raw.replace(/[•*·]{2,}\s*\d{4}/g, ' ').replace(/ /g, ' ');
       if (TOTAL_RE.test(line) && statedTotal == null) { const a = amountsIn(line); if (a.length) statedTotal = Math.abs(a[a.length - 1].value); }
+      if (PREV_RE.test(line) && previousBalance == null) { const a = amountsIn(line); if (a.length) previousBalance = Math.abs(a[a.length - 1].value); }
       const tokens = [...line.matchAll(DATE_TOKEN)];
       tokens.forEach((t, i) => {
         const start = t.index + t[0].length, end = i + 1 < tokens.length ? tokens[i + 1].index : line.length;
@@ -158,7 +162,7 @@
         const amts = amountsIn(rest);
         if (!amts.length) return;
         const desc = rest.slice(0, amts[0].index).replace(/\s+/g, ' ').replace(/[-–]\s*$/, '').replace(/\s(USD|EUR|BRL|US\$|GBP)$/i, '').trim();
-        if (!/[a-z]{2}/i.test(desc) || SKIP_RE.test(desc) || PAYMENT_RE.test(desc)) return;
+        if (!/[a-z]{2}/i.test(desc) || SKIP_RE.test(desc)) return;
         let d, mo, y;
         if (t[2]) { d = +t[2]; mo = +t[3]; y = t[4] ? (t[4].length === 2 ? 2000 + +t[4] : +t[4]) : null; }
         else { d = +t[6]; mo = MONTHS[t[7].toLowerCase().slice(0, 3)]; y = null; }
@@ -166,9 +170,20 @@
         if (!y) y = mo > rm ? ry - 1 : ry; // compra de dezembro numa fatura de janeiro = ano anterior
         rows.push({ date: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`, desc, amount: amts[amts.length - 1].value });
         rows[rows.length - 1] = applyCreditSign(rows[rows.length - 1]);
+        if (isPayment(rows[rows.length - 1])) { rows.pop(); skippedPayments++; }
       });
     }
-    return { rows, billMonth, statedTotal };
+    // crédito do mesmo valor do saldo anterior = pagamento da fatura passada, seja qual for o nome
+    if (previousBalance) rows.forEach(r => { if (r.amount < 0 && Math.abs(Math.abs(r.amount) - previousBalance) < 1) r.likelyPayment = true; });
+    flagSuspicious(rows);
+    return { rows, billMonth, statedTotal, previousBalance, skippedPayments };
+  }
+
+  /** Crédito enorme (≥ 30% das compras) quase sempre é pagamento da fatura anterior. */
+  function flagSuspicious(rows) {
+    const gross = rows.filter(r => r.amount > 0).reduce((a, r) => a + r.amount, 0);
+    rows.forEach(r => { if (r.amount < 0 && gross && -r.amount >= gross * 0.3) r.likelyPayment = true; });
+    return rows;
   }
 
   let pdfjs = null;
@@ -212,9 +227,9 @@
 
   async function parsePDF(buffer, password) {
     const lines = await pdfToLines(buffer, password);
-    const { rows, billMonth, statedTotal } = parsePDFLines(lines);
+    const { rows, billMonth, statedTotal, skippedPayments } = parsePDFLines(lines);
     if (!rows.length) throw new Error('Não consegui ler lançamentos neste PDF. Se for uma imagem escaneada, exportem a fatura em CSV pelo app do banco.');
-    return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments: 0, billMonth, statedTotal };
+    return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments, billMonth, statedTotal };
   }
 
   window.Importer = { isCredit, parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };

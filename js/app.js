@@ -280,7 +280,6 @@
   const monthsBetween = (a, b) => { const [ay, am] = a.split('-').map(Number), [by, bm] = b.split('-').map(Number); return (by - ay) * 12 + (bm - am); };
 
   // ================= CARTÃO =================
-  let pendingImport = null;
   const fileInput = $('#fileInput'), dz = $('#dropzone');
   fileInput.onchange = () => fileInput.files[0] && readStatement(fileInput.files[0]);
   ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
@@ -325,26 +324,26 @@
     const fromName = file.name.match(/(20\d{2})[-_]?(\d{2})/);
     const lastDate = rows.map(r => r.date).sort().pop();
     const guess = billMonth || (fromName ? `${fromName[1]}-${fromName[2]}` : addMonths(lastDate.slice(0, 7), 1));
-    const total = sum(rows);
-    const credits = rows.filter(r => r.amount < 0);
-    let check = '';
-    if (statedTotal != null) {
-      const diff = statedTotal - total;
-      check = Math.abs(diff) < 1
-        ? `<div class="check-ok">✅ Confere com o total da fatura no PDF (${fmtExact(statedTotal)}).</div>`
-        : `<div class="check-warn">⚠️ O PDF informa ${fmtExact(statedTotal)} e eu li ${fmtExact(total)} (diferença de ${fmtExact(Math.abs(diff))}). Pode ser saldo anterior, juros ou um lançamento que não reconheci. Confiram a lista.</div>`;
-    }
-    pendingImport = rows;
+    rows = rows.map((r, i) => ({ ...r, _i: i, _on: !r.likelyPayment }));
+    const credits = rows.filter(r => r.amount < 0).sort((a, b) => a.amount - b.amount);
+    const buys = rows.filter(r => r.amount >= 0).sort((a, b) => a.date.localeCompare(b.date));
+    const rowHTML = r => `<tr class="${r.likelyPayment ? 'suspect' : ''}">
+      <td><input type="checkbox" data-i="${r._i}" ${r._on ? 'checked' : ''} aria-label="Incluir"></td>
+      <td>${r.date.slice(8, 10)}/${r.date.slice(5, 7)}</td>
+      <td class="pl-desc">${r.amount < 0 ? '↩️ ' : ''}${esc(r.desc)}${r.likelyPayment ? '<br><small>parece pagamento da fatura anterior, não estorno</small>' : ''}</td>
+      <td class="${r.amount < 0 ? 'credit' : ''}">${fmtExact(r.amount)}</td></tr>`;
     const cards = [...new Set(D().transactions.map(t => t.card))];
     const box = $('#importPreview');
     box.hidden = false;
     box.innerHTML = `<div class="preview-box">
-      <p style="margin:0 0 10px">📄 <b>${esc(file.name)}</b><br>${rows.length} lançamentos · total <b>${fmtExact(total)}</b>
-      ${credits.length ? `<br><small class="muted">${rows.length - credits.length} compras ${fmtExact(total - sum(credits))} − ${credits.length} estorno(s)/crédito(s) ${fmtExact(-sum(credits))}</small>` : ''}
-      ${skippedPayments ? `<br><small class="muted">${skippedPayments} pagamento(s) de fatura ignorado(s)</small>` : ''}</p>
-      ${check}
-      <details class="table-view" ${/\.pdf$/i.test(file.name) ? 'open' : ''}><summary>Ver lançamentos lidos (${rows.length})</summary>
-        <div class="preview-list"><table>${[...rows].sort((a, b) => a.date.localeCompare(b.date)).map(r => `<tr><td>${r.date.slice(8, 10)}/${r.date.slice(5, 7)}</td><td class="pl-desc">${r.amount < 0 ? '↩️ ' : ''}${esc(r.desc)}</td><td class="${r.amount < 0 ? 'credit' : ''}">${fmtExact(r.amount)}</td></tr>`).join('')}</table></div>
+      <p style="margin:0 0 10px">📄 <b>${esc(file.name)}</b><br><span id="impSummary"></span>
+      ${skippedPayments ? `<br><small class="muted">${skippedPayments} pagamento(s) da fatura anterior ignorado(s)</small>` : ''}</p>
+      <div id="impCheck"></div>
+      <details class="table-view" open><summary>Conferir lançamentos (${rows.length}) · desmarquem o que não for desta fatura</summary>
+        <div class="preview-list"><table>
+          ${credits.length ? `<tr class="pl-group"><td colspan="4">↩️ Estornos e créditos (abatem a fatura)</td></tr>${credits.map(rowHTML).join('')}` : ''}
+          <tr class="pl-group"><td colspan="4">🧾 Compras e cobranças</td></tr>${buys.map(rowHTML).join('')}
+        </table></div>
       </details>
       <div class="grid2">
         <label class="field">Fatura de (mês de vencimento)<input type="month" id="impMonth" value="${guess}"></label>
@@ -352,14 +351,27 @@
       </div>
       <div class="btn-row"><button class="btn" id="impConfirm">Importar</button><button class="btn secondary" id="impCancel">Cancelar</button></div>
     </div>`;
+    function recalc() {
+      const on = rows.filter(r => r._on), cr = on.filter(r => r.amount < 0), total = sum(on);
+      $('#impSummary').innerHTML = `${on.length} lançamentos · total <b>${fmtExact(total)}</b>` +
+        (cr.length ? `<br><small class="muted">${on.length - cr.length} compras ${fmtExact(total - sum(cr))} − ${cr.length} estorno(s)/crédito(s) ${fmtExact(-sum(cr))}</small>` : '');
+      if (statedTotal == null) { $('#impCheck').innerHTML = ''; return; }
+      const diff = statedTotal - total;
+      $('#impCheck').innerHTML = Math.abs(diff) < 1
+        ? `<div class="check-ok">✅ Confere com o total da fatura no PDF (${fmtExact(statedTotal)}).</div>`
+        : `<div class="check-warn">⚠️ O PDF informa ${fmtExact(statedTotal)} e a seleção soma ${fmtExact(total)} (diferença de ${fmtExact(Math.abs(diff))}). ${diff > 0 ? 'Talvez falte algum lançamento (juros, IOF, anuidade) ou um crédito marcado que não é desta fatura.' : 'Talvez algum lançamento marcado não seja desta fatura.'}</div>`;
+    }
+    recalc();
+    box.querySelectorAll('input[type=checkbox][data-i]').forEach(cb => cb.addEventListener('change', () => { rows[+cb.dataset.i]._on = cb.checked; recalc(); }));
     $('#impConfirm').onclick = () => {
       const bm = $('#impMonth').value || guess;
-      const r = Store.importTransactions(pendingImport, bm, $('#impCard').value.trim() || 'Cartão');
-      pendingImport = null; box.hidden = true; fileInput.value = '';
+      const chosen = rows.filter(r => r._on).map(({ _i, _on, likelyPayment, ...r }) => r);
+      const r = Store.importTransactions(chosen, bm, $('#impCard').value.trim() || 'Cartão');
+      box.hidden = true; fileInput.value = '';
       month = bm; render();
       toast(`✅ ${r.added} lançamentos importados${r.dup ? ` · ${r.dup} repetidos ignorados` : ''}`);
     };
-    $('#impCancel').onclick = () => { pendingImport = null; box.hidden = true; fileInput.value = ''; };
+    $('#impCancel').onclick = () => { box.hidden = true; fileInput.value = ''; };
   }
 
   $('#txCatFilter').innerHTML += catOptions('').replace(/selected/g, '');
@@ -372,6 +384,7 @@
     const cr = all.filter(t => t.amount < 0);
     $('#billCount').textContent = cr.length ? fmt(sum(cr)) : '—';
     $('#billInst').textContent = fmt(sum(all.filter(t => t.installment)));
+    $('#clearBillBtn').hidden = !all.length;
     const q = Cats.normalize($('#txSearch').value).trim(), cat = $('#txCatFilter').value;
     let list = all.filter(t => (!q || Cats.normalize(t.description).includes(q)) && (!cat || t.category === cat));
     list.sort($('#txSort').value === 'amount' ? (a, b) => b.amount - a.amount : (a, b) => b.date.localeCompare(a.date));
@@ -402,6 +415,11 @@
     if (!e.target.classList.contains('li-del')) return;
     if (confirm('Excluir este lançamento?')) Store.remove('transactions', e.target.closest('li').dataset.id), render();
   });
+  $('#clearBillBtn').onclick = () => {
+    const n = txOf(month).length;
+    if (!confirm(`Apagar os ${n} lançamentos da fatura de ${monthName(month)}? Útil para importar o arquivo de novo do zero. Não dá para desfazer.`)) return;
+    D().transactions = D().transactions.filter(t => t.billMonth !== month); Store.save(); render(); toast('Fatura apagada');
+  };
   $('#addTxBtn').onclick = () => openModal('Novo gasto no cartão', `
     <label class="field">Descrição<input name="description" required placeholder="Ex.: Jantar aniversário"></label>
     <label class="field">Valor<input name="amount" required inputmode="decimal" placeholder="0,00"></label>

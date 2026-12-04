@@ -300,3 +300,11 @@ dialog.sheet[open] { animation: up .22s ease; }
 .meter-note { margin: 4px 0 0; font-size: 13px; color: var(--text-2); }
 td.credit { color: var(--good-text); }
 .pill.credit { background: color-mix(in srgb, var(--good) 14%, var(--surface)); color: var(--good-text); }
+
+.preview-list input[type=checkbox] { width: 18px; height: 18px; }
+.preview-list td:first-child { width: 26px; }
+.pl-group td { text-align: left !important; font-weight: 650; color: var(--text-2); padding-top: 12px; font-size: 12px; }
+tr.suspect td { background: color-mix(in srgb, var(--warning) 14%, transparent); }
+tr.suspect small { color: var(--text-2); white-space: normal; }
+.pl-desc { white-space: normal !important; }
+#clearBillBtn { margin-top: 14px; }
