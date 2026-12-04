@@ -4,3 +4,10 @@ financas-a-dois-*.json
 dados/
 .DS_Store
 node_modules/
+
+# chaves e senhas (Supabase, Open Finance etc.) — nunca commitar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
