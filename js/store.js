@@ -66,7 +66,8 @@
     update(list, id, patch) { const it = data[list].find(x => x.id === id); if (it) Object.assign(it, patch); save(); },
     remove(list, id) { data[list] = data[list].filter(x => x.id !== id); save(); },
 
-    importTransactions(rows, billMonth, card) {
+    importTransactions(rows, billMonth, card, file) {
+      const importId = uid();
       // conta quantas vezes cada lançamento já existe: duas corridas iguais no mesmo dia
       // são legítimas, mas reimportar o mesmo arquivo não deve duplicar nada
       const existing = {};
@@ -75,7 +76,7 @@
       let added = 0, dup = 0;
       for (const r of rows) {
         const t = { id: uid(), date: r.date, description: r.desc, amount: Math.round(r.amount * 100) / 100,
-          category: creditCategory(r.desc, r.amount), billMonth, card: card || 'Cartão', installment: r.installment, source: 'import' };
+          category: creditCategory(r.desc, r.amount), billMonth, card: card || 'Cartão', installment: r.installment, source: 'import', importId, file: file || null, importedAt: new Date().toISOString() };
         const h = txHash(t);
         incoming[h] = (incoming[h] || 0) + 1;
         if (incoming[h] <= (existing[h] || 0)) { dup++; continue; }

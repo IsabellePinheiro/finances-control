@@ -308,3 +308,11 @@ tr.suspect td { background: color-mix(in srgb, var(--warning) 14%, transparent);
 tr.suspect small { color: var(--text-2); white-space: normal; }
 .pl-desc { white-space: normal !important; }
 #clearBillBtn { margin-top: 14px; }
+
+.month-hint { font-size: 13px; margin: 0 0 10px; color: var(--text-2); }
+input.needs-check { outline: 2px solid var(--warning); }
+.imp-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#importsList li { align-items: center; }
+#importsList li { flex-wrap: wrap; }
+#importsList .li-main { min-width: 180px; }
+.imp-file { overflow-wrap: anywhere; }

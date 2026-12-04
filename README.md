@@ -21,6 +21,8 @@ Funciona no navegador do celular e do computador, pode ser **instalado na tela i
 - **Inter, C6, Itaú, Bradesco, Santander, bancos europeus:** procurem “Exportar extrato/fatura” em **CSV** ou **OFX** no internet banking.
 - O app detecta sozinho as colunas de data, descrição e valor (`,` ou `;`, `1.234,56` ou `1,234.56`), ignora o “pagamento recebido”, trata estornos e reconhece parcelas (`3/10`, `Parcela 3 de 10`).
 - Importar o mesmo arquivo duas vezes não duplica lançamentos.
+- O mês da fatura vem do **vencimento** escrito no PDF (ignora "próximo vencimento"); sem ele, da data de fechamento ou do período das compras, com aviso para conferir. Se o mês escolhido já tiver lançamentos de outro arquivo, o app avisa antes de juntar.
+- Em **Cartão → Arquivos importados** dá para mudar o mês de um arquivo ou desfazer só aquela importação.
 - **Estornos e créditos** (ESTORNO, REFUND, REEMBOLSO, TAXFREE, INCLUSÃO, CRÉDITO DE…, DEVOLUÇÃO, CASHBACK) sempre **abatem** a fatura, mesmo quando o banco imprime o valor sem sinal de menos. Os que não têm categoria própria vão para ↩️ *Estornos & Créditos*.
 
 Há um arquivo de teste em [`exemplos/fatura-nubank-2026-12.csv`](exemplos/fatura-nubank-2026-12.csv).

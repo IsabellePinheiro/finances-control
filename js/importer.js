@@ -139,6 +139,41 @@
     return [...s.matchAll(AMOUNT)].map(m => ({ index: m.index, text: m[0], value: (m[1] || m[2] || m[3] ? -1 : 1) * Math.abs(parseNumber(m[0].replace(/[-−–]/g, ''))) }));
   }
 
+  const MONTH_NAMES = { janeiro: 1, fevereiro: 2, marco: 3, março: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
+  const monthFromName = n => { n = Cats.normalize(n).trim(); return MONTH_NAMES[n] || MONTHS[n.slice(0, 3)] || null; };
+  const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const fullYear = y => (String(y).length === 2 ? 2000 + +y : +y);
+
+  /** Data de vencimento da fatura. Ignora "próximo vencimento" e "fatura anterior".
+   *  Se não houver, usa a data de fechamento (+8 dias). Retorna {date, source} ou null. */
+  function detectDueDate(full, today) {
+    const found = [];
+    const scan = (re, src, build) => {
+      for (const m of full.matchAll(re)) {
+        const before = full.slice(Math.max(0, m.index - 30), m.index);
+        if (/pr[oó]xim|anterior|futur/i.test(before + m[0].slice(0, 25))) continue;
+        const d = build(m); if (d) found.push({ date: d, source: src });
+      }
+    };
+    const NUM = '(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})';
+    const NAME = '(\\d{1,2})\\s*(?:de\\s+)?([A-Za-zçÇ]{3,9})\\.?\\s*(?:de\\s+)?(\\d{4})';
+    const num = m => { const mo = +m[2]; return mo >= 1 && mo <= 12 ? iso(fullYear(m[3]), mo, +m[1]) : null; };
+    const name = m => { const mo = monthFromName(m[2]); return mo ? iso(+m[3], mo, +m[1]) : null; };
+    scan(new RegExp('venc(?:imento|e)[^\\d]{0,40}' + NUM, 'gi'), 'vencimento', num);
+    scan(new RegExp('venc(?:imento|e)[^\\d]{0,40}' + NAME, 'gi'), 'vencimento', name);
+    if (!found.length) {
+      const add8 = d => { const t = new Date(d + 'T12:00'); t.setDate(t.getDate() + 8); return t.toISOString().slice(0, 10); };
+      scan(new RegExp('fechamento[^\\d]{0,40}' + NUM, 'gi'), 'fechamento', m => { const d = num(m); return d && add8(d); });
+      scan(new RegExp('fechamento[^\\d]{0,40}' + NAME, 'gi'), 'fechamento', m => { const d = name(m); return d && add8(d); });
+    }
+    if (!found.length) return null;
+    // a data que mais aparece (o vencimento costuma se repetir no PDF)
+    const count = {};
+    found.forEach(f => count[f.date] = (count[f.date] || 0) + 1);
+    const date = Object.keys(count).sort((a, b) => count[b] - count[a] || a.localeCompare(b))[0];
+    return found.find(f => f.date === date);
+  }
+
   /** Primeiro valor logo depois do rótulo (a linha pode ter vários rótulos lado a lado). */
   function amountAfter(line, re) {
     const m = line.match(re);
@@ -150,11 +185,15 @@
   /** Recebe as linhas de texto do PDF e devolve lançamentos. Exportada para testes. */
   function parsePDFLines(lines, today) {
     const full = lines.join('\n');
-    // mês de vencimento (fatura de…)
-    let billMonth = null;
-    const venc = full.match(/vencimento[^\d]{0,40}(\d{2})[\/.](\d{2})[\/.](\d{4})/i) || full.match(/vence(?:\s+em)?[^\d]{0,20}(\d{2})[\/.](\d{2})[\/.](\d{4})/i);
-    if (venc) billMonth = `${venc[3]}-${venc[2]}`;
-    const ref = billMonth || (today || new Date()).toISOString().slice(0, 7);
+    const due = detectDueDate(full, today);
+    const billMonth = due ? due.date.slice(0, 7) : null;
+    // sem vencimento: usa a data completa mais recente do documento (ex.: emissão) para acertar o ano das compras
+    let ref = billMonth;
+    if (!ref) {
+      const now = today || new Date(), limit = new Date(now.getTime() + 60 * 864e5).toISOString().slice(0, 10);
+      const dates = [...full.matchAll(/(\d{2})[\/.](\d{2})[\/.](\d{4})/g)].map(m => `${m[3]}-${m[2]}-${m[1]}`).filter(d => +d.slice(5, 7) <= 12 && d <= limit).sort();
+      ref = (dates.pop() || now.toISOString()).slice(0, 7);
+    }
     const [ry, rm] = ref.split('-').map(Number);
 
     let statedTotal = null, previousBalance = null, skippedPayments = 0, paymentsTotal = 0;
@@ -184,7 +223,7 @@
     // crédito do mesmo valor do saldo anterior = pagamento da fatura passada, seja qual for o nome
     if (previousBalance) rows.forEach(r => { if (r.amount < 0 && Math.abs(Math.abs(r.amount) - previousBalance) < 1) r.likelyPayment = true; });
     flagSuspicious(rows);
-    return { rows, billMonth, statedTotal, previousBalance, skippedPayments, paymentsTotal };
+    return { rows, billMonth, dueInfo: due, statedTotal, previousBalance, skippedPayments, paymentsTotal };
   }
 
   /** Crédito enorme (≥ 30% das compras) quase sempre é pagamento da fatura anterior. */
@@ -236,10 +275,10 @@
 
   async function parsePDF(buffer, password) {
     const lines = await pdfToLines(buffer, password);
-    const { rows, billMonth, statedTotal, skippedPayments, previousBalance, paymentsTotal } = parsePDFLines(lines);
+    const { rows, billMonth, dueInfo, statedTotal, skippedPayments, previousBalance, paymentsTotal } = parsePDFLines(lines);
     if (!rows.length) throw new Error('Não consegui ler lançamentos neste PDF. Se for uma imagem escaneada, exportem a fatura em CSV pelo app do banco.');
-    return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments, billMonth, statedTotal, previousBalance, paymentsTotal };
+    return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments, billMonth, dueInfo, statedTotal, previousBalance, paymentsTotal };
   }
 
-  window.Importer = { isCredit, parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };
+  window.Importer = { detectDueDate, isCredit, parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };
 })();

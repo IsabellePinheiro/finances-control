@@ -320,10 +320,18 @@
     $('#pdfPwForm').onsubmit = e => { e.preventDefault(); readStatement(file, $('#pdfPw').value); };
   }
 
-  function showImportPreview(file, { rows, skippedPayments, billMonth, statedTotal, previousBalance, paymentsTotal }) {
+  function showImportPreview(file, { rows, skippedPayments, billMonth, dueInfo, statedTotal, previousBalance, paymentsTotal }) {
     const fromName = file.name.match(/(20\d{2})[-_]?(\d{2})/);
-    const lastDate = rows.map(r => r.date).sort().pop();
+    // parcelas trazem a data da compra original (antiga): para chutar o mês, só compras à vista
+    const recent = rows.filter(r => !r.installment && r.amount > 0).map(r => r.date).sort();
+    const allDates = rows.map(r => r.date).sort();
+    const lastDate = recent.length ? recent[recent.length - 1] : allDates[allDates.length - 1];
+    const firstDate = recent.length ? recent[0] : allDates[0];
     const guess = billMonth || (fromName ? `${fromName[1]}-${fromName[2]}` : addMonths(lastDate.slice(0, 7), 1));
+    const br = d => d.split('-').reverse().join('/');
+    const monthHint = dueInfo
+      ? `📅 ${dueInfo.source === 'vencimento' ? 'Vencimento lido no PDF' : 'Estimado pela data de fechamento do PDF'}: <b>${br(dueInfo.date)}</b>`
+      : `⚠️ Não encontrei o vencimento no arquivo. Chutei pelo período das compras (${br(firstDate)} a ${br(lastDate)}). <b>Confiram o mês.</b>`;
     rows = rows.map((r, i) => ({ ...r, _i: i, _on: !r.likelyPayment }));
     const credits = rows.filter(r => r.amount < 0).sort((a, b) => a.amount - b.amount);
     const buys = rows.filter(r => r.amount >= 0).sort((a, b) => a.date.localeCompare(b.date));
@@ -346,9 +354,11 @@
         </table></div>
       </details>
       <div class="grid2">
-        <label class="field">Fatura de (mês de vencimento)<input type="month" id="impMonth" value="${guess}"></label>
+        <label class="field">Fatura de (mês de vencimento)<input type="month" id="impMonth" value="${guess}" class="${dueInfo ? '' : 'needs-check'}"></label>
         <label class="field">Cartão<input type="text" id="impCard" list="cardList" value="${esc(cards[0] || 'Cartão principal')}"><datalist id="cardList">${cards.map(c => `<option>${esc(c)}</option>`).join('')}</datalist></label>
       </div>
+      <p class="month-hint">${monthHint}</p>
+      <div id="impConflict"></div>
       <div class="btn-row"><button class="btn" id="impConfirm">Importar</button><button class="btn secondary" id="impCancel">Cancelar</button></div>
     </div>`;
     function recalc() {
@@ -368,11 +378,27 @@
         : `<div class="check-warn">⚠️ O PDF informa ${fmtExact(statedTotal)} e a seleção soma ${fmtExact(total)} (diferença de ${fmtExact(Math.abs(diff))}). ${diff > 0 ? 'Talvez falte algum lançamento (juros, IOF, anuidade) ou um crédito marcado que não é desta fatura.' : 'Talvez algum lançamento marcado não seja desta fatura.'}</div>`;
     }
     recalc();
+    // já existe fatura neste mês vinda de outro arquivo? avisa antes de misturar
+    const hashOf = t => [t.date, Cats.normalize(t.description || t.desc).trim(), Math.round(t.amount * 100)].join('|');
+    function conflict() {
+      const m = $('#impMonth').value, existing = txOf(m);
+      if (!existing.length) { $('#impConflict').innerHTML = ''; return null; }
+      const have = new Set(existing.map(hashOf));
+      const same = rows.filter(r => have.has(hashOf(r))).length;
+      if (same >= rows.length * 0.6) { $('#impConflict').innerHTML = `<div class="check-ok">Este arquivo parece já ter sido importado em ${monthName(m)}. Os repetidos serão ignorados.</div>`; return null; }
+      const files = [...new Set(existing.map(t => t.file).filter(Boolean))];
+      $('#impConflict').innerHTML = `<div class="check-warn">⚠️ A fatura de <b>${monthName(m)}</b> já tem ${existing.length} lançamentos${files.length ? ` (de ${files.map(esc).join(', ')})` : ''}. Se este arquivo é de outro mês, troquem o mês acima antes de importar.</div>`;
+      return { m, n: existing.length };
+    }
+    conflict();
+    $('#impMonth').addEventListener('change', conflict);
     box.querySelectorAll('input[type=checkbox][data-i]').forEach(cb => cb.addEventListener('change', () => { rows[+cb.dataset.i]._on = cb.checked; recalc(); }));
     $('#impConfirm').onclick = () => {
       const bm = $('#impMonth').value || guess;
+      const c = conflict();
+      if (c && !confirm(`A fatura de ${monthName(bm)} já tem ${c.n} lançamentos de outro arquivo. Juntar este arquivo nela mesmo assim?`)) return;
       const chosen = rows.filter(r => r._on).map(({ _i, _on, likelyPayment, ...r }) => r);
-      const r = Store.importTransactions(chosen, bm, $('#impCard').value.trim() || 'Cartão');
+      const r = Store.importTransactions(chosen, bm, $('#impCard').value.trim() || 'Cartão', file.name);
       box.hidden = true; fileInput.value = '';
       month = bm; render();
       toast(`✅ ${r.added} lançamentos importados${r.dup ? ` · ${r.dup} repetidos ignorados` : ''}`);
@@ -421,6 +447,38 @@
     if (!e.target.classList.contains('li-del')) return;
     if (confirm('Excluir este lançamento?')) Store.remove('transactions', e.target.closest('li').dataset.id), render();
   });
+  // ---------- histórico de arquivos importados ----------
+  function renderImports() {
+    const groups = {};
+    D().transactions.filter(t => t.source === 'import' && t.card !== 'Cartão de exemplo').forEach(t => {
+      const k = t.importId || 'old-' + t.billMonth;
+      const g = groups[k] = groups[k] || { key: k, legacy: !t.importId, file: t.file, months: new Set(), n: 0, total: 0, at: t.importedAt || '' };
+      g.months.add(t.billMonth); g.n++; g.total += t.amount;
+    });
+    const list = Object.values(groups).sort((a, b) => [...b.months][0].localeCompare([...a.months][0]) || b.at.localeCompare(a.at));
+    $('#importsCard').hidden = !list.length;
+    $('#importsList').innerHTML = list.map(g => {
+      const m = [...g.months].sort();
+      return `<li data-key="${esc(g.key)}">
+        <div class="li-main"><div class="li-title">Fatura de ${m.map(x => monthName(x)).join(', ')}</div>
+        <div class="li-sub imp-file">${g.legacy ? 'importada antes do registro de arquivos' : '📄 ' + esc(g.file || 'arquivo')} · ${g.n} lançamento${g.n === 1 ? '' : 's'} · ${fmt(g.total)}</div></div>
+        <div class="imp-actions">${g.legacy ? '' : '<button class="btn small secondary" data-act="move">Mudar mês</button>'}<button class="btn small secondary" data-act="undo">${g.legacy ? 'Apagar' : 'Desfazer'}</button></div></li>`;
+    }).join('');
+  }
+  const batchOf = key => key.startsWith('old-') ? t => !t.importId && t.source === 'import' && t.billMonth === key.slice(4) : t => t.importId === key;
+  $('#importsList').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]'); if (!btn) return;
+    const key = btn.closest('li').dataset.key, inBatch = batchOf(key), txs = D().transactions.filter(inBatch);
+    if (btn.dataset.act === 'undo') {
+      if (!confirm(`Remover os ${txs.length} lançamentos ${key.startsWith('old-') ? 'importados antes desta atualização na fatura de ' + monthName(key.slice(4)) : 'deste arquivo'}?`)) return;
+      D().transactions = D().transactions.filter(t => !inBatch(t)); Store.save(); render(); toast('Importação desfeita');
+    } else {
+      openModal('Mover arquivo para outro mês', `<p class="muted">${txs.length} lançamentos de ${esc(txs[0]?.file || '')}</p><label class="field">Fatura de (mês de vencimento)<input type="month" name="month" value="${txs[0]?.billMonth || month}" required></label>`, f => {
+        txs.forEach(t => t.billMonth = f.month); Store.save(); month = f.month; render(); toast(`Movido para ${monthName(f.month)}`);
+      });
+    }
+  });
+
   $('#clearBillBtn').onclick = () => {
     const n = txOf(month).length;
     if (!confirm(`Apagar os ${n} lançamentos da fatura de ${monthName(month)}? Útil para importar o arquivo de novo do zero. Não dá para desfazer.`)) return;
@@ -549,7 +607,7 @@
   // ---------- render geral ----------
   function render() {
     $('#monthLabel').textContent = monthName(month);
-    renderResumo(); renderCartao(); renderRenda(); renderMetas(); renderAjustes();
+    renderResumo(); renderCartao(); renderImports(); renderRenda(); renderMetas(); renderAjustes();
   }
   render();
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderResumo, 150); });
