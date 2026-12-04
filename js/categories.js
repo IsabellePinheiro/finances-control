@@ -4,6 +4,8 @@
  * ("aplicar a todos parecidos"), que têm prioridade sobre estas. */
 (function () {
   const CATEGORIES = [
+    // vem primeiro para "clínica veterinária" não cair em Saúde, nem "Petlove" em Compras online
+    { id: 'dev', name: 'Dev', emoji: '🐶', keywords: ['petz', 'cobasi', 'petlove', 'pet love', 'petshop', 'pet shop', 'pet center', 'petcenter', ' pet ', ' pets ', 'veterin', ' vet ', 'vetclin', 'hospital vet', 'racao', 'banho e tosa', ' tosa', ' dogs ', ' dog ', 'cachorro', 'zee.dog', 'zeedog', 'premier pet', 'royal canin', 'fressnapf', 'futterhaus', 'tierarzt', 'tierklinik', 'tierbedarf', 'hundesalon', ' hunde', 'zooplus', ' zoo '] },
     { id: 'mercado', name: 'Mercado', emoji: '🛒', keywords: ['supermerc', 'mercado ', 'carrefour', 'pao de acucar', 'assai', 'atacad', 'extra ', 'hortifruti', 'sacolao', 'billa', 'spar', 'hofer', 'lidl', 'rewe', 'penny', 'aldi', 'edeka', 'merkur', 'dm drogerie'] },
     { id: 'restaurantes', name: 'Restaurantes & Delivery', emoji: '🍽️', keywords: ['ifood', 'rappi', 'uber eats', 'ubereats', 'lieferando', 'foodora', 'wolt', 'restaur', 'lanchon', 'pizz', 'burger', 'mcdonald', 'starbucks', 'cafe', 'padaria', 'bar ', 'sushi', 'kebab', 'bistro'] },
     { id: 'transporte', name: 'Transporte', emoji: '🚗', keywords: ['uber', '99 ', '99app', 'posto', 'shell', 'ipiranga', 'petrobras', 'combust', 'estacion', 'sem parar', 'conectcar', 'wiener linien', 'oebb', 'obb', 'bolt', 'taxi', 'parking', 'omv', 'bp '] },

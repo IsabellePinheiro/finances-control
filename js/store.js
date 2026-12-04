@@ -31,6 +31,11 @@
     const c = Cats.categorize(desc, data.rules);
     return amount < 0 && c === 'outros' ? 'creditos' : c;
   }
+  // categoria nova "Dev" (o cachorro): reclassifica o que já foi importado, sem mexer no que vocês escolheram à mão
+  if (!data.migratedDev) {
+    data.transactions.forEach(t => { if (t.category !== 'dev' && !data.rules[Cats.merchantKey(t.description)] && Cats.categorize(t.description) === 'dev') t.category = 'dev'; });
+    data.migratedDev = true;
+  }
   // correção: créditos que tinham entrado como gasto (valor positivo) passam a abater a fatura
   data.transactions.forEach(t => {
     if (t.amount > 0 && Importer.isCredit(t.description)) { t.amount = -t.amount; if (t.category === 'outros') t.category = 'creditos'; }
