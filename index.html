@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Finanças a Dois</title>
+  <meta name="theme-color" content="#257de0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Finanças a Dois">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">💑 <span>Finanças a Dois</span></div>
+    <div class="month-nav" aria-label="Mês">
+      <button id="prevMonth" class="icon-btn" aria-label="Mês anterior">‹</button>
+      <button id="monthLabel" class="month-label"></button>
+      <button id="nextMonth" class="icon-btn" aria-label="Próximo mês">›</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- RESUMO -->
+    <section id="tab-resumo" class="tab active">
+      <div id="emptyState" class="card empty" hidden>
+        <h2>Bem-vindos! 👋</h2>
+        <p>Comecem em 3 passos:</p>
+        <ol>
+          <li>Em <b>Renda &amp; Fixas</b>, cadastrem o salário de cada um e as contas fixas (aluguel, internet…).</li>
+          <li>Em <b>Cartão</b>, importem a fatura exportada do app do banco (CSV ou OFX).</li>
+          <li>Em <b>Metas</b>, definam quanto querem guardar por mês e um limite por categoria.</li>
+        </ol>
+        <button class="btn secondary" id="loadDemo">Ver como fica com dados de exemplo</button>
+      </div>
+
+      <div class="hero card">
+        <div class="hero-label" id="heroLabel">Sobra do mês</div>
+        <div class="hero-value" id="heroValue">—</div>
+        <div class="hero-sub" id="heroSub"></div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><span>Renda</span><b id="kpiIncome">—</b></div>
+        <div class="kpi"><span>Despesas fixas</span><b id="kpiFixed">—</b></div>
+        <div class="kpi"><span>Fatura do cartão</span><b id="kpiCard">—</b><small id="kpiCardPct"></small></div>
+        <div class="kpi"><span>Guardado</span><b id="kpiSaved">—</b><small id="kpiSavedGoal"></small></div>
+      </div>
+
+      <div id="alerts"></div>
+
+      <div class="card">
+        <h3>Para onde vai a nossa renda</h3>
+        <div id="splitChart"></div>
+      </div>
+
+      <div class="card">
+        <h3>Gastos por categoria <small>(cartão + fixas)</small></h3>
+        <div id="catChart"></div>
+      </div>
+
+      <div class="card">
+        <h3>Últimos 6 meses</h3>
+        <div id="trendChart"></div>
+        <details class="table-view"><summary>Ver em tabela</summary><div id="trendTable"></div></details>
+      </div>
+
+      <div class="card">
+        <h3>Parcelas já comprometidas</h3>
+        <p class="muted">Quanto das próximas faturas já está ocupado por compras parceladas.</p>
+        <div id="installments"></div>
+      </div>
+    </section>
+
+    <!-- CARTÃO -->
+    <section id="tab-cartao" class="tab">
+      <div class="card">
+        <h3>Importar fatura do cartão</h3>
+        <p class="muted">Exportem a fatura no app do banco (Nubank: <i>Fatura → ⋯ → Exportar CSV</i>; outros: “Exportar extrato” em CSV ou OFX) e escolham o arquivo aqui. O arquivo é lido só neste aparelho.</p>
+        <label class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" accept=".csv,.ofx,.txt,text/csv" hidden>
+          <span>📄 Toque para escolher o arquivo<br><small>ou arraste aqui (CSV / OFX)</small></span>
+        </label>
+        <div id="importPreview" hidden></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3>Fatura de <span id="billMonthLabel"></span></h3>
+          <button class="btn small" id="addTxBtn">+ Gasto</button>
+        </div>
+        <div class="kpis compact">
+          <div class="kpi"><span>Total</span><b id="billTotal">—</b></div>
+          <div class="kpi"><span>Lançamentos</span><b id="billCount">—</b></div>
+          <div class="kpi"><span>Parcelados</span><b id="billInst">—</b></div>
+        </div>
+        <div class="filters">
+          <input type="search" id="txSearch" placeholder="Buscar (ex.: ifood)">
+          <select id="txCatFilter"><option value="">Todas as categorias</option></select>
+          <select id="txSort"><option value="date">Mais recentes</option><option value="amount">Maiores valores</option></select>
+        </div>
+        <ul class="txlist" id="txList"></ul>
+      </div>
+    </section>
+
+    <!-- RENDA & FIXAS -->
+    <section id="tab-renda" class="tab">
+      <div class="card">
+        <div class="row-between"><h3>Renda do mês</h3><button class="btn small" id="addIncomeBtn">+ Renda</button></div>
+        <ul class="list" id="incomeList"></ul>
+        <div class="total-line">Total: <b id="incomeTotal"></b></div>
+      </div>
+      <div class="card">
+        <div class="row-between"><h3>Despesas fixas</h3><button class="btn small" id="addFixedBtn">+ Despesa</button></div>
+        <p class="muted">Aluguel, condomínio, luz, internet, academia… tudo que se repete todo mês e <b>não</b> está no cartão.</p>
+        <ul class="list" id="fixedList"></ul>
+        <div class="total-line">Total: <b id="fixedTotal"></b></div>
+      </div>
+    </section>
+
+    <!-- METAS -->
+    <section id="tab-metas" class="tab">
+      <div class="card">
+        <h3>Nossa meta de economia</h3>
+        <label class="field">Guardar por mês (% da renda)
+          <input type="range" id="goalPct" min="0" max="50" step="1"><output id="goalPctOut"></output>
+        </label>
+        <label class="field">Nome do objetivo <input type="text" id="targetName" placeholder="Ex.: Casamento, reserva de emergência"></label>
+        <label class="field">Valor total do objetivo <input type="number" id="targetValue" inputmode="decimal" min="0" step="100"></label>
+        <div id="targetProgress"></div>
+      </div>
+      <div class="card">
+        <div class="row-between"><h3>Quanto guardamos</h3><button class="btn small" id="addSavingBtn">+ Guardei</button></div>
+        <ul class="list" id="savingList"></ul>
+      </div>
+      <div class="card">
+        <h3>Limite por categoria</h3>
+        <p class="muted">Definam um teto mensal. O resumo avisa quando estiver perto ou passar.</p>
+        <div id="budgetForm" class="budget-grid"></div>
+      </div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section id="tab-ajustes" class="tab">
+      <div class="card">
+        <h3>Nós dois</h3>
+        <label class="field">Nome 1 <input type="text" id="person1"></label>
+        <label class="field">Nome 2 <input type="text" id="person2"></label>
+        <label class="field">Moeda
+          <select id="currency"><option value="BRL">Real (R$)</option><option value="EUR">Euro (€)</option><option value="USD">Dólar (US$)</option></select>
+        </label>
+      </div>
+      <div class="card">
+        <h3>Compartilhar e backup</h3>
+        <p class="muted">Os dados ficam guardados neste aparelho. Para o outro ver no celular dele: <b>Exportar</b> aqui e <b>Importar (mesclar)</b> lá — os lançamentos repetidos são ignorados.</p>
+        <div class="btn-row">
+          <button class="btn" id="exportBtn">Exportar backup</button>
+          <label class="btn secondary">Importar (mesclar)<input type="file" id="importMerge" accept=".json" hidden></label>
+          <label class="btn secondary">Importar (substituir)<input type="file" id="importReplace" accept=".json" hidden></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Zona de perigo</h3>
+        <button class="btn danger" id="resetBtn">Apagar todos os dados deste aparelho</button>
+      </div>
+      <p class="muted center">Finanças a Dois · v1 · dados salvos só neste navegador</p>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Seções">
+    <button data-tab="resumo" class="active"><span>📊</span>Resumo</button>
+    <button data-tab="cartao"><span>💳</span>Cartão</button>
+    <button data-tab="renda"><span>💰</span>Renda &amp; Fixas</button>
+    <button data-tab="metas"><span>🎯</span>Metas</button>
+    <button data-tab="ajustes"><span>⚙️</span>Ajustes</button>
+  </nav>
+
+  <dialog id="modal"><form method="dialog" id="modalForm"></form></dialog>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="js/categories.js"></script>
+  <script src="js/importer.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/demo.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

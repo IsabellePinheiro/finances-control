@@ -1,0 +1,97 @@
+/* Armazenamento local (localStorage) + backup/compartilhamento em JSON.
+ * Estrutura pensada para migrar depois para um backend (Supabase/Firebase)
+ * ou para o app iOS sem mudar o formato. */
+(function () {
+  const KEY = 'financas-a-dois:v1';
+
+  const DEFAULT = () => ({
+    version: 1,
+    settings: { people: ['Eu', 'Meu noivo'], currency: 'BRL', locale: 'pt-BR', savingsGoalPct: 20, savingsTarget: 0, savingsTargetName: 'Nossa reserva' },
+    incomes: [],       // {id, person, description, amount, recurring, month?}
+    fixed: [],         // {id, description, amount, category, dueDay, person}
+    transactions: [],  // {id, date, description, amount, category, billMonth, card, installment, source}
+    budgets: {},       // {categoryId: limiteMensal}
+    rules: {},         // {merchantKey: categoryId}
+    savings: [],       // {id, month, amount, note}
+    updatedAt: null,
+  });
+
+  let data;
+  try { data = Object.assign(DEFAULT(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); }
+  catch { data = DEFAULT(); }
+  data.settings = Object.assign(DEFAULT().settings, data.settings);
+
+  const listeners = [];
+  function save() {
+    data.updatedAt = new Date().toISOString();
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { console.warn('Falha ao salvar', e); }
+    listeners.forEach(fn => fn(data));
+  }
+
+  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+  function txHash(t) { return [t.date, Cats.normalize(t.description).trim(), Math.round(t.amount * 100)].join('|'); }
+
+  const Store = {
+    get data() { return data; },
+    onChange(fn) { listeners.push(fn); },
+    save,
+    uid,
+    add(list, item) { item.id = item.id || uid(); data[list].push(item); save(); return item; },
+    update(list, id, patch) { const it = data[list].find(x => x.id === id); if (it) Object.assign(it, patch); save(); },
+    remove(list, id) { data[list] = data[list].filter(x => x.id !== id); save(); },
+
+    importTransactions(rows, billMonth, card) {
+      const seen = new Set(data.transactions.map(txHash));
+      let added = 0, dup = 0;
+      for (const r of rows) {
+        const t = { id: uid(), date: r.date, description: r.desc, amount: Math.round(r.amount * 100) / 100,
+          category: Cats.categorize(r.desc, data.rules), billMonth, card: card || 'Cartão', installment: r.installment, source: 'import' };
+        const h = txHash(t);
+        if (seen.has(h)) { dup++; continue; }
+        seen.add(h); data.transactions.push(t); added++;
+      }
+      save();
+      return { added, dup };
+    },
+
+    /** Muda a categoria de um lançamento e, opcionalmente, cria regra para os parecidos. */
+    setCategory(id, category, applyToSimilar) {
+      const t = data.transactions.find(x => x.id === id);
+      if (!t) return 0;
+      t.category = category;
+      let n = 1;
+      if (applyToSimilar) {
+        const key = Cats.merchantKey(t.description);
+        if (key) {
+          data.rules[key] = category;
+          data.transactions.forEach(o => { if (o.id !== id && Cats.merchantKey(o.description) === key) { o.category = category; n++; } });
+        }
+      }
+      save();
+      return n;
+    },
+
+    exportJSON() { return JSON.stringify(data, null, 2); },
+    importJSON(text, mode) {
+      const inc = JSON.parse(text);
+      if (!inc || !Array.isArray(inc.transactions)) throw new Error('Arquivo de backup inválido.');
+      if (mode === 'replace') { data = Object.assign(DEFAULT(), inc); }
+      else {
+        // mesclar: junta listas sem duplicar ids/lançamentos
+        for (const list of ['incomes', 'fixed', 'savings']) {
+          const ids = new Set(data[list].map(x => x.id));
+          (inc[list] || []).forEach(x => { if (!ids.has(x.id)) data[list].push(x); });
+        }
+        const seen = new Set(data.transactions.map(txHash));
+        inc.transactions.forEach(t => { if (!seen.has(txHash(t))) { data.transactions.push(t); seen.add(txHash(t)); } });
+        Object.assign(data.rules, inc.rules || {});
+        data.budgets = Object.assign({}, inc.budgets || {}, data.budgets);
+      }
+      save();
+    },
+    reset() { data = DEFAULT(); save(); },
+  };
+
+  window.Store = Store;
+})();

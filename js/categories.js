@@ -1,0 +1,51 @@
+/* Categorias e regras automáticas de classificação.
+ * Cada categoria tem palavras-chave (minúsculas, sem acento) procuradas na
+ * descrição do lançamento. O usuário pode criar regras próprias pelo app
+ * ("aplicar a todos parecidos"), que têm prioridade sobre estas. */
+(function () {
+  const CATEGORIES = [
+    { id: 'mercado', name: 'Mercado', emoji: '🛒', keywords: ['supermerc', 'mercado ', 'carrefour', 'pao de acucar', 'assai', 'atacad', 'extra ', 'hortifruti', 'sacolao', 'billa', 'spar', 'hofer', 'lidl', 'rewe', 'penny', 'aldi', 'edeka', 'merkur', 'dm drogerie'] },
+    { id: 'restaurantes', name: 'Restaurantes & Delivery', emoji: '🍽️', keywords: ['ifood', 'rappi', 'uber eats', 'ubereats', 'lieferando', 'foodora', 'wolt', 'restaur', 'lanchon', 'pizz', 'burger', 'mcdonald', 'starbucks', 'cafe', 'padaria', 'bar ', 'sushi', 'kebab', 'bistro'] },
+    { id: 'transporte', name: 'Transporte', emoji: '🚗', keywords: ['uber', '99 ', '99app', 'posto', 'shell', 'ipiranga', 'petrobras', 'combust', 'estacion', 'sem parar', 'conectcar', 'wiener linien', 'oebb', 'obb', 'bolt', 'taxi', 'parking', 'omv', 'bp '] },
+    { id: 'assinaturas', name: 'Assinaturas', emoji: '📺', keywords: ['netflix', 'spotify', 'prime video', 'amazon prime', 'disney', 'hbo', 'max.com', 'apple.com', 'icloud', 'google one', 'youtube', 'deezer', 'globoplay', 'paramount', 'chatgpt', 'openai', 'claude', 'anthropic', 'adobe', 'microsoft'] },
+    { id: 'compras', name: 'Compras', emoji: '🛍️', keywords: ['amazon', 'mercadolivre', 'mercado livre', 'mercadopago', 'shopee', 'shein', 'aliexpress', 'magalu', 'magazine luiza', 'americanas', 'renner', 'riachuelo', 'c&a', 'zara', 'h&m', 'decathlon', 'temu', 'zalando'] },
+    { id: 'saude', name: 'Saúde & Beleza', emoji: '💊', keywords: ['farmac', 'drogasil', 'droga raia', 'drogaria', 'pague menos', 'apotheke', 'hospital', 'clinic', 'laborat', 'medic', 'odonto', 'academia', 'smartfit', 'gym', 'salao', 'barbear'] },
+    { id: 'lazer', name: 'Lazer & Viagem', emoji: '✈️', keywords: ['airbnb', 'booking', 'hotel', 'latam', 'gol linhas', 'azul linhas', 'ryanair', 'austrian', 'lufthansa', 'wizz', 'decolar', 'cinema', 'ingresso', 'sympla', 'eventim', 'steam', 'playstation', 'xbox'] },
+    { id: 'casa', name: 'Casa', emoji: '🏠', keywords: ['leroy', 'ikea', 'tok&stok', 'telhanorte', 'obi ', 'hornbach', 'casas bahia', 'mobly', 'xxxlutz'] },
+    { id: 'contas', name: 'Contas & Moradia', emoji: '💡', keywords: ['aluguel', 'condominio', 'energia', 'enel', 'cemig', 'light ', 'sabesp', 'agua', 'internet', 'vivo', 'claro', 'tim ', 'oi ', 'net ', 'wien energie', 'a1 ', 'magenta', 'drei'] },
+    { id: 'educacao', name: 'Educação', emoji: '📚', keywords: ['udemy', 'alura', 'coursera', 'escola', 'faculdade', 'curso', 'livraria', 'duolingo'] },
+    { id: 'outros', name: 'Outros', emoji: '📦', keywords: [] },
+  ];
+
+  const byId = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+
+  function normalize(s) {
+    return (' ' + String(s || '') + ' ')
+      .toLowerCase()
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/\s+/g, ' ');
+  }
+
+  /** Chave do "estabelecimento": descrição sem números, parcelas e pontuação. */
+  function merchantKey(desc) {
+    return normalize(desc)
+      .replace(/parcela\s*\d+\s*(de|\/)\s*\d+/g, '')
+      .replace(/\d+\s*\/\s*\d+/g, '')
+      .replace(/[^a-z ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ').slice(0, 3).join(' ');
+  }
+
+  function categorize(desc, userRules) {
+    const key = merchantKey(desc);
+    if (userRules && key && userRules[key]) return userRules[key];
+    const n = normalize(desc);
+    for (const c of CATEGORIES) {
+      if (c.keywords.some(k => n.includes(k))) return c.id;
+    }
+    return 'outros';
+  }
+
+  window.Cats = { CATEGORIES, byId, categorize, merchantKey, normalize };
+})();

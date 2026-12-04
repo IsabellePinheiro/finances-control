@@ -1,0 +1,6 @@
+# nunca subir faturas/backups reais para o repositório
+*.ofx
+financas-a-dois-*.json
+dados/
+.DS_Store
+node_modules/

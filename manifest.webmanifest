@@ -1,0 +1,12 @@
+{
+  "name": "Finanças a Dois",
+  "short_name": "Finanças",
+  "description": "Controle financeiro do casal: renda, despesas fixas e fatura do cartão.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#257de0",
+  "lang": "pt-BR",
+  "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
