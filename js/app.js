@@ -320,7 +320,7 @@
     $('#pdfPwForm').onsubmit = e => { e.preventDefault(); readStatement(file, $('#pdfPw').value); };
   }
 
-  function showImportPreview(file, { rows, skippedPayments, billMonth, statedTotal }) {
+  function showImportPreview(file, { rows, skippedPayments, billMonth, statedTotal, previousBalance, paymentsTotal }) {
     const fromName = file.name.match(/(20\d{2})[-_]?(\d{2})/);
     const lastDate = rows.map(r => r.date).sort().pop();
     const guess = billMonth || (fromName ? `${fromName[1]}-${fromName[2]}` : addMonths(lastDate.slice(0, 7), 1));
@@ -337,7 +337,7 @@
     box.hidden = false;
     box.innerHTML = `<div class="preview-box">
       <p style="margin:0 0 10px">📄 <b>${esc(file.name)}</b><br><span id="impSummary"></span>
-      ${skippedPayments ? `<br><small class="muted">${skippedPayments} pagamento(s) da fatura anterior ignorado(s)</small>` : ''}</p>
+      ${skippedPayments ? `<br><small class="muted">${skippedPayments} pagamento(s) da fatura anterior ignorado(s)${paymentsTotal ? ` · ${fmtExact(paymentsTotal)}` : ''}</small>` : ''}</p>
       <div id="impCheck"></div>
       <details class="table-view" open><summary>Conferir lançamentos (${rows.length}) · desmarquem o que não for desta fatura</summary>
         <div class="preview-list"><table>
@@ -357,6 +357,12 @@
         (cr.length ? `<br><small class="muted">${on.length - cr.length} compras ${fmtExact(total - sum(cr))} − ${cr.length} estorno(s)/crédito(s) ${fmtExact(-sum(cr))}</small>` : '');
       if (statedTotal == null) { $('#impCheck').innerHTML = ''; return; }
       const diff = statedTotal - total;
+      // resto não pago da fatura anterior (saldo anterior − pagamento) entra no total do banco, mas não é gasto novo
+      const carry = previousBalance && paymentsTotal ? Math.round((previousBalance - paymentsTotal) * 100) / 100 : 0;
+      if (carry > 0 && Math.abs(diff - carry) < 1) {
+        $('#impCheck').innerHTML = `<div class="check-ok">✅ Os gastos conferem. O PDF informa ${fmtExact(statedTotal)} porque inclui ${fmtExact(carry)} que <b>ficou faltando pagar da fatura anterior</b> (saldo de ${fmtExact(previousBalance)} − pagamento de ${fmtExact(paymentsTotal)}). Esse valor não é gasto novo, por isso não entra nas categorias.</div>`;
+        return;
+      }
       $('#impCheck').innerHTML = Math.abs(diff) < 1
         ? `<div class="check-ok">✅ Confere com o total da fatura no PDF (${fmtExact(statedTotal)}).</div>`
         : `<div class="check-warn">⚠️ O PDF informa ${fmtExact(statedTotal)} e a seleção soma ${fmtExact(total)} (diferença de ${fmtExact(Math.abs(diff))}). ${diff > 0 ? 'Talvez falte algum lançamento (juros, IOF, anuidade) ou um crédito marcado que não é desta fatura.' : 'Talvez algum lançamento marcado não seja desta fatura.'}</div>`;

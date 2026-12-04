@@ -139,6 +139,14 @@
     return [...s.matchAll(AMOUNT)].map(m => ({ index: m.index, text: m[0], value: (m[1] || m[2] || m[3] ? -1 : 1) * Math.abs(parseNumber(m[0].replace(/[-−–]/g, ''))) }));
   }
 
+  /** Primeiro valor logo depois do rótulo (a linha pode ter vários rótulos lado a lado). */
+  function amountAfter(line, re) {
+    const m = line.match(re);
+    if (!m) return null;
+    const a = amountsIn(line.slice(m.index + m[0].length));
+    return a.length ? Math.abs(a[0].value) : null;
+  }
+
   /** Recebe as linhas de texto do PDF e devolve lançamentos. Exportada para testes. */
   function parsePDFLines(lines, today) {
     const full = lines.join('\n');
@@ -149,12 +157,12 @@
     const ref = billMonth || (today || new Date()).toISOString().slice(0, 7);
     const [ry, rm] = ref.split('-').map(Number);
 
-    let statedTotal = null, previousBalance = null, skippedPayments = 0;
+    let statedTotal = null, previousBalance = null, skippedPayments = 0, paymentsTotal = 0;
     const rows = [];
     for (const raw of lines) {
       const line = raw.replace(/[•*·]{2,}\s*\d{4}/g, ' ').replace(/ /g, ' ');
-      if (TOTAL_RE.test(line) && statedTotal == null) { const a = amountsIn(line); if (a.length) statedTotal = Math.abs(a[a.length - 1].value); }
-      if (PREV_RE.test(line) && previousBalance == null) { const a = amountsIn(line); if (a.length) previousBalance = Math.abs(a[a.length - 1].value); }
+      if (statedTotal == null) { const v = amountAfter(line, TOTAL_RE); if (v != null) statedTotal = v; }
+      if (previousBalance == null) { const v = amountAfter(line, PREV_RE); if (v != null) previousBalance = v; }
       const tokens = [...line.matchAll(DATE_TOKEN)];
       tokens.forEach((t, i) => {
         const start = t.index + t[0].length, end = i + 1 < tokens.length ? tokens[i + 1].index : line.length;
@@ -170,19 +178,20 @@
         if (!y) y = mo > rm ? ry - 1 : ry; // compra de dezembro numa fatura de janeiro = ano anterior
         rows.push({ date: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`, desc, amount: amts[amts.length - 1].value });
         rows[rows.length - 1] = applyCreditSign(rows[rows.length - 1]);
-        if (isPayment(rows[rows.length - 1])) { rows.pop(); skippedPayments++; }
+        if (isPayment(rows[rows.length - 1])) { paymentsTotal += Math.abs(rows.pop().amount); skippedPayments++; }
       });
     }
     // crédito do mesmo valor do saldo anterior = pagamento da fatura passada, seja qual for o nome
     if (previousBalance) rows.forEach(r => { if (r.amount < 0 && Math.abs(Math.abs(r.amount) - previousBalance) < 1) r.likelyPayment = true; });
     flagSuspicious(rows);
-    return { rows, billMonth, statedTotal, previousBalance, skippedPayments };
+    return { rows, billMonth, statedTotal, previousBalance, skippedPayments, paymentsTotal };
   }
 
   /** Crédito enorme (≥ 30% das compras) quase sempre é pagamento da fatura anterior. */
   function flagSuspicious(rows) {
     const gross = rows.filter(r => r.amount > 0).reduce((a, r) => a + r.amount, 0);
-    rows.forEach(r => { if (r.amount < 0 && gross && -r.amount >= gross * 0.3) r.likelyPayment = true; });
+    const clearlyRefund = /estorno|extorno|refund|reembolso|tax\s*-?\s*free|devolu[cç][aã]o|cashback|chargeback/i;
+    rows.forEach(r => { if (r.amount < 0 && gross && -r.amount >= gross * 0.3 && !clearlyRefund.test(r.desc)) r.likelyPayment = true; });
     return rows;
   }
 
@@ -227,9 +236,9 @@
 
   async function parsePDF(buffer, password) {
     const lines = await pdfToLines(buffer, password);
-    const { rows, billMonth, statedTotal, skippedPayments } = parsePDFLines(lines);
+    const { rows, billMonth, statedTotal, skippedPayments, previousBalance, paymentsTotal } = parsePDFLines(lines);
     if (!rows.length) throw new Error('Não consegui ler lançamentos neste PDF. Se for uma imagem escaneada, exportem a fatura em CSV pelo app do banco.');
-    return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments, billMonth, statedTotal };
+    return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments, billMonth, statedTotal, previousBalance, paymentsTotal };
   }
 
   window.Importer = { isCredit, parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };
