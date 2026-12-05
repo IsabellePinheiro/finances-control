@@ -123,7 +123,7 @@
     }
     const payments = rows.filter(isPayment);
     rows = rows.filter(r => !isPayment(r) && r.amount !== 0);
-    rows = rows.map(r => ({ ...applyCreditSign(r), installment: installment(r.desc) }));
+    rows = rows.map(r => ({ ...applyCreditSign({ ...r, desc: r.desc.replace(/<(?:style|span|font|strong|b|i|u|em|br|div|p)\b(?:\s+[a-z-]+=(?:'[^']*'|\"[^\"]*\"))*\s*\/?>|<\/(?:style|span|font|strong|b|i|u|em|div|p)\b>?/gi, '').trim() }), installment: installment(r.desc) }));
     return { rows: flagSuspicious(rows), skippedPayments: payments.length };
   }
 
@@ -199,7 +199,7 @@
     let statedTotal = null, previousBalance = null, skippedPayments = 0, paymentsTotal = 0;
     const rows = [];
     for (const raw of lines) {
-      const line = raw.replace(/[•*·]{2,}\s*\d{4}/g, ' ').replace(/ /g, ' ');
+      const line = raw.replace(/<(?:style|span|font|strong|b|i|u|em|br|div|p)\b(?:\s+[a-z-]+=(?:'[^']*'|\"[^\"]*\"))*\s*\/?>|<\/(?:style|span|font|strong|b|i|u|em|div|p)\b>?/gi, ' ').replace(/[•*·]{2,}\s*\d{4}/g, ' ').replace(/ /g, ' ');
       if (statedTotal == null) { const v = amountAfter(line, TOTAL_RE); if (v != null) statedTotal = v; }
       if (previousBalance == null) { const v = amountAfter(line, PREV_RE); if (v != null) previousBalance = v; }
       const tokens = [...line.matchAll(DATE_TOKEN)];

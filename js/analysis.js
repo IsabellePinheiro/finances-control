@@ -160,7 +160,7 @@
       sev: 'warning', icon: '📈', kind: 'alta', impact: c.recent - c.older,
       title: `${name(c.id)} está subindo`,
       text: `Média recente de {m:${c.recent}}/mês contra {m:${c.older}} antes (<b>+${Math.round(c.change * 100)}%</b>).` + (c.instRecent > c.recent * 0.5 ? ' A maior parte são <b>parcelas</b> de compras recentes, ou seja, já está contratado.' : ''),
-      action: c.instRecent > c.recent * 0.5 ? 'Não dá para cortar o que já foi parcelado; evitem novas compras parceladas nessa categoria.' : 'Vale entender o que mudou (rotina, mudança de hábito, evento pontual).',
+      action: c.id === 'viagem' ? 'Viagem cabe melhor numa reserva separada, guardada antes, do que na fatura depois.' : c.instRecent > c.recent * 0.5 ? 'Não dá para cortar o que já foi parcelado; evitem novas compras parceladas nessa categoria.' : 'Vale entender o que mudou (rotina, mudança de hábito, evento pontual).',
     }));
     r.frequent.slice(0, 2).forEach(f => out.push({
       sev: 'warning', icon: '💧', kind: 'gotas', impact: f.monthly * 0.4,

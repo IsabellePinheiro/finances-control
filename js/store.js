@@ -36,6 +36,17 @@
     data.transactions.forEach(t => { if (t.category === 'lazer' && !data.rules[Cats.merchantKey(t.description)] && Cats.categorize(t.description) === 'viagem') t.category = 'viagem'; });
     data.migratedViagem = true;
   }
+  // v2 da classificação (supermercados, Casamento, Serviços, lojas comuns) + limpeza de marcações que vinham de alguns PDFs
+  if (!data.migratedCats2) {
+    data.transactions.forEach(t => {
+      if (/<[^>]*>?/.test(t.description)) t.description = t.description.replace(/<(?:style|span|font|strong|b|i|u|em|br|div|p)\b(?:\s+[a-z-]+=(?:'[^']*'|\"[^\"]*\"))*\s*\/?>|<\/(?:style|span|font|strong|b|i|u|em|div|p)\b>?/gi, '').replace(/\s{2,}/g, ' ').trim();
+      if (t.amount < 0 || data.rules[Cats.merchantKey(t.description)]) return; // escolhas de vocês ficam como estão
+      const n = Cats.categorize(t.description);
+      if (n === 'outros' || n === t.category) return;
+      if (t.category === 'outros' || (t.category === 'varejo' && ['mercado', 'saude', 'casamento'].includes(n)) || (t.category === 'restaurantes' && n === 'mercado')) t.category = n;
+    });
+    data.migratedCats2 = true;
+  }
   // categoria nova "Dev" (o cachorro): reclassifica o que já foi importado, sem mexer no que vocês escolheram à mão
   if (!data.migratedDev) {
     data.transactions.forEach(t => { if (t.category !== 'dev' && !data.rules[Cats.merchantKey(t.description)] && Cats.categorize(t.description) === 'dev') t.category = 'dev'; });
