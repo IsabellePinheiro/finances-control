@@ -10,9 +10,10 @@ Funciona no navegador do celular e do computador, pode ser **instalado na tela i
 |---|---|
 | 📊 **Resumo** | **Teto da fatura** (verde → amarelo → vermelho, com histórico de 6 meses), quanto sobra no mês, alertas, para onde vai a renda, **onde estamos gastando mais** (ranking por categoria com % e variação vs. média; toque para ver estabelecimentos, histórico e maiores gastos), comparação dos últimos 6 meses e **parcelas já comprometidas**. |
 | 💳 **Cartão** | Importa a fatura em **PDF**, CSV ou OFX, categoriza tudo automaticamente, permite corrigir a categoria (e aprender para os próximos), buscar, filtrar e lançar gastos manuais/parcelados. |
+| 🧠 **Análise** | Histórico de **3, 6 ou 12 meses**: fatura mês a mês com as faixas, **mapa de calor por categoria** (onde vocês erram todo mês), padrões detectados automaticamente (bola de neve de parcelamentos, categorias que estouram o limite ou estão subindo, “gotinhas” frequentes como delivery e Uber, assinaturas, picos, IOF) e um **plano para os próximos meses**: projeção da fatura (parcelas contratadas + média de gastos à vista + ritmo de novos parcelamentos) e simulador de cortes que pode virar limites por categoria. |
 | 💰 **Renda & Fixas** | Salário de cada um (recorrente ou avulso) e contas fixas fora do cartão (aluguel, condomínio, luz…). |
 | 🎯 **Metas** | Teto da fatura e faixas de alerta (padrão: amarelo R$ 10 mil, vermelho R$ 13 mil, teto R$ 15 mil), % da renda para guardar, objetivo (ex.: casamento) com barra de progresso e previsão, registro do que foi guardado e limite mensal por categoria. |
-| ⚙️ **Ajustes** | Nomes, moeda (R$, €, US$), backup/compartilhamento entre os dois celulares. |
+| ⚙️ **Ajustes** (botão no topo) | Nomes, moeda (R$, €, US$), backup/compartilhamento entre os dois celulares. |
 
 ## Como importar a fatura
 
@@ -58,6 +59,7 @@ js/importer.js        # leitura de PDF/CSV/OFX
 vendor/pdfjs/         # PDF.js (Mozilla, Apache-2.0), carregado só quando um PDF é aberto
 js/store.js           # dados (localStorage) + backup JSON
 js/charts.js          # gráficos SVG sem bibliotecas
+js/analysis.js        # análise de padrões e projeção da fatura (estatística local, sem IA externa)
 js/demo.js            # dados de exemplo
 js/app.js             # lógica das telas
 sw.js, manifest.webmanifest, icons/  # PWA (instalável/offline)

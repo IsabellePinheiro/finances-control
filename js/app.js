@@ -13,6 +13,7 @@
 
   // ---------- dinheiro ----------
   const fmt = v => new Intl.NumberFormat(D().settings.locale || 'pt-BR', { style: 'currency', currency: D().settings.currency || 'BRL', maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 }).format(v || 0);
+  const fmt0 = v => new Intl.NumberFormat(D().settings.locale || 'pt-BR', { style: 'currency', currency: D().settings.currency || 'BRL', maximumFractionDigits: 0 }).format(v || 0);
   const fmtExact = v => new Intl.NumberFormat(D().settings.locale || 'pt-BR', { style: 'currency', currency: D().settings.currency || 'BRL' }).format(v || 0);
   const fmtShort = v => { const sym = { BRL: 'R$', EUR: '€', USD: 'US$' }[D().settings.currency] || ''; return v >= 1000 ? `${sym}${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}k` : `${sym}${Math.round(v)}`; };
   const sum = (arr, f = x => x.amount) => arr.reduce((a, x) => a + (+f(x) || 0), 0);
@@ -35,7 +36,9 @@
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
     Charts.hideTip(); window.scrollTo({ top: 0 });
     if (b.dataset.tab === 'resumo') renderResumo(); // gráficos medem a largura real só com a aba visível
+    if (b.dataset.tab === 'analise') renderAnalise();
   }));
+  $('#settingsBtn').onclick = () => goTab('ajustes');
   function goTab(name) { document.querySelector(`.tabbar button[data-tab="${name}"]`).click(); }
   $('#prevMonth').onclick = () => { month = addMonths(month, -1); render(); };
   $('#nextMonth').onclick = () => { month = addMonths(month, 1); render(); };
@@ -496,6 +499,141 @@
     render(); toast(n > 1 ? `Parcelado em ${n}x de ${fmt(per)}` : 'Gasto adicionado');
   });
 
+  // ================= ANÁLISE =================
+  let anaN = 6, lastAnalysis = null;
+  const isVisible = id => $('#' + id).classList.contains('active');
+  const money = html => html.replace(/\{m:(-?[\d.e+-]+)\}/g, (_, v) => fmt0(+v)).replace(/\{mes:(\d{4}-\d{2})\}/g, (_, m) => monthName(m));
+  const kshort = v => (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'k' : String(Math.round(v)));
+  const catLabel = id => Cats.byId[id] ? `${Cats.byId[id].emoji} ${Cats.byId[id].name}` : id;
+  const plan = () => (D().settings.plan = D().settings.plan || { cuts: {}, pauseInst: true, cancel: {}, target: 'yellow' });
+  document.querySelectorAll('#periodCtl button').forEach(b => b.addEventListener('click', () => {
+    anaN = +b.dataset.n; document.querySelectorAll('#periodCtl button').forEach(x => x.classList.toggle('on', x === b)); renderAnalise();
+  }));
+
+  function renderAnalise() {
+    if (!isVisible('tab-analise')) return; // gráficos precisam da largura real
+    const r = lastAnalysis = Analysis.analyze(D(), month, anaN, ymOf(new Date()));
+    const n = r.dataMonths.length;
+    $('#periodLabel').textContent = `${monthName(r.months[0])} a ${monthName(month)} · ${n} fatura${n === 1 ? '' : 's'} com dados`;
+    if (n < 2) {
+      const msg = '<p class="empty-list">Importem pelo menos 2 faturas neste período para a análise aparecer (o ideal são 6 ou mais).</p>';
+      ['#anaKpis', '#anaBills', '#heatmap', '#insights', '#recurringList', '#levers', '#planChart', '#planRoadmap'].forEach(sel => $(sel).innerHTML = '');
+      $('#anaKpis').innerHTML = msg; $('#planIntro').textContent = ''; return;
+    }
+    const L = limits();
+    const trendPct = r.avgBill ? r.slope / r.avgBill * 100 : 0;
+    $('#anaKpis').innerHTML = `
+      <div class="kpi"><span>Fatura média</span><b>${fmt0(r.avgBill)}</b><small>por mês</small></div>
+      <div class="kpi"><span>Maior fatura</span><b>${fmt0(r.maxBill)}</b><small>${monthName(r.maxMonth)}</small></div>
+      <div class="kpi"><span>Tendência</span><b>${Math.abs(trendPct) < 2 ? '≈ estável' : (trendPct > 0 ? '▲ ' : '▼ ') + fmt0(Math.abs(r.slope))}</b><small>${Math.abs(trendPct) < 2 ? 'sem grande variação' : (trendPct > 0 ? 'a mais' : 'a menos') + ' por mês'}</small></div>
+      <div class="kpi"><span>Acima do amarelo</span><b>${r.monthsOver.yellow} de ${n}</b><small>${r.monthsOver.red} no vermelho · ${r.monthsOver.max} acima do teto</small></div>`;
+    Charts.groupedBars($('#anaBills'), r.months.map(m => monthName(m, true)), [{ name: 'Fatura', values: r.bills, cls: 's1' }], fmt, fmtShort, {
+      height: 200, refLines: [{ value: L.max, label: 'Teto', cls: 'max' }, { value: L.red, label: 'Vermelho', cls: 'red' }, { value: L.yellow, label: 'Amarelo', cls: 'yellow' }].filter(x => x.value),
+    });
+    renderHeatmap(r);
+    $('#insights').innerHTML = r.insights.length ? r.insights.map(i => `
+      <div class="insight-item sev-${i.sev}"><div class="ins-icon">${i.icon}</div><div>
+        <b>${money(i.title)}</b><p>${money(i.text)}</p>${i.action ? `<p class="ins-action">👉 ${i.action}</p>` : ''}</div></div>`).join('')
+      : '<p class="empty-list">Nenhum padrão preocupante no período. 🎉</p>';
+    renderRecurring(r);
+    renderPlan();
+  }
+
+  function renderHeatmap(r) {
+    const cats = r.categories.slice(0, 10), ms = r.months;
+    const maxV = Math.max(1, ...cats.flatMap(c => ms.map(m => c.values[m] || 0)));
+    const bucket = v => (v <= 0 ? 0 : Math.min(7, 1 + Math.floor(v / maxV * 7)));
+    $('#heatmap').innerHTML = `<table class="heat"><thead><tr><th class="hc-name">Categoria</th>${ms.map(m => `<th>${monthName(m, true)}</th>`).join('')}<th>Média</th><th>Tend.</th></tr></thead><tbody>
+      ${cats.map(c => `<tr data-cat="${c.id}"><th class="hc-name">${catLabel(c.id)}</th>${ms.map(m => {
+        const has = r.dataMonths.includes(m), v = c.values[m] || 0, over = c.budget && v > c.budget;
+        return `<td class="hc b${has ? bucket(v) : 'x'}" data-tip="${has ? `<b>${esc(catLabel(c.id))}</b><div>${monthName(m)}: ${fmt0(v)}</div>${c.budget ? `<div>Limite: ${fmt0(c.budget)}</div>` : ''}` : 'Sem fatura importada'}">${has ? (v ? kshort(v) : '·') : '–'}${over ? '<i class="over-dot">●</i>' : ''}</td>`;
+      }).join('')}<td class="hc-avg">${kshort(c.avg)}</td><td class="hc-trend">${c.change == null ? '' : Math.abs(c.change) < 0.1 ? '≈' : (c.change > 0 ? '<b class="up">▲' : '<b>▼') + Math.round(Math.abs(c.change) * 100) + '%</b>'}</td></tr>`).join('')}
+    </tbody></table>`;
+    $('#heatmap').querySelectorAll('td[data-tip]').forEach(td => Charts.bindTip(td, td.dataset.tip));
+    $('#heatmap').querySelectorAll('tr[data-cat]').forEach(tr => tr.addEventListener('click', () => openCategory(tr.dataset.cat)));
+  }
+
+  function renderRecurring(r) {
+    const p = plan();
+    $('#recurringCard').hidden = !r.recurring.length;
+    $('#recurringList').innerHTML = r.recurring.map((x, i) => `<li>
+      <label class="rec-check"><input type="checkbox" data-rec="${esc(x.name)}" ${p.cancel[x.name] ? 'checked' : ''}> <span class="sr">cancelar</span></label>
+      <div class="li-main"><div class="li-title">${esc(x.name)}</div><div class="li-sub">${catLabel(x.category)} · visto em ${x.monthsSeen} meses</div></div>
+      <div class="rec-amt"><b>${fmt0(x.monthly)}</b><small>/mês · ${fmt0(x.yearly)}/ano</small></div></li>`).join('');
+    $('#recurringList').querySelectorAll('input[data-rec]').forEach(cb => cb.addEventListener('change', () => {
+      if (cb.checked) plan().cancel[cb.dataset.rec] = true; else delete plan().cancel[cb.dataset.rec];
+      Store.save(); renderPlan();
+    }));
+  }
+
+  function planTargetValue() {
+    const L = limits(), t = plan().target;
+    return t === 'red' ? L.red : t === 'max' ? L.max : L.yellow;
+  }
+
+  function renderPlan() {
+    const r = lastAnalysis; if (!r || r.dataMonths.length < 2) return;
+    const p = plan(), L = limits();
+    const next = r.projection[0];
+    $('#planIntro').innerHTML = `Se nada mudar, a fatura de <b>${monthName(next.month)}</b> deve ficar em torno de <b>${fmt0(next.total)}</b>: ${fmt0(next.committed)} de parcelas já contratadas + ${fmt0(next.variable)} de gastos à vista (média recente)${next.snowball ? ` + ${fmt0(next.snowball)} de novos parcelamentos, se o ritmo continuar` : ''}.`;
+    $('#planTarget').innerHTML = [['yellow', `Voltar ao verde: abaixo de ${fmt0(L.yellow)}`], ['red', `Sair do vermelho: abaixo de ${fmt0(L.red)}`], ['max', `Ficar abaixo do teto: ${fmt0(L.max)}`]]
+      .filter(([k]) => L[k]).map(([k, l]) => `<option value="${k}" ${p.target === k ? 'selected' : ''}>${l}</option>`).join('');
+    $('#pauseInst').checked = p.pauseInst !== false;
+    $('#pauseInstNote').innerHTML = r.newInst.perMonthCount >= 0.5
+      ? `Hoje vocês começam ~${Math.max(1, Math.round(r.newInst.perMonthCount))} parcelamento${Math.round(r.newInst.perMonthCount) > 1 ? 's' : ''} novo${Math.round(r.newInst.perMonthCount) > 1 ? 's' : ''} por mês, e cada leva soma ${fmt0(r.newInst.perMonthValue)}/mês nas faturas seguintes.`
+      : 'Vocês quase não têm feito parcelamentos novos. Ótimo, mantenham assim.';
+    $('#levers').innerHTML = r.levers.length ? `<p class="lever-head">Cortes nos gastos à vista <small>(sugestão: voltar ao nível do melhor mês recente)</small></p>` + r.levers.map(l => {
+      const pct = p.cuts[l.id] ?? l.suggestedPct;
+      return `<div class="lever"><div class="lever-top"><span>${catLabel(l.id)}</span><b data-out="${l.id}">−${pct}% · −${fmt0(l.recent * pct / 100)}/mês</b></div>
+        <input type="range" min="0" max="60" step="5" value="${pct}" data-lever="${l.id}" aria-label="Corte em ${esc(Cats.byId[l.id]?.name || l.id)}">
+        <div class="lever-sub">média recente ${fmt0(l.recent)}/mês · melhor mês ${fmt0(l.best)}</div></div>`;
+    }).join('') : '';
+    $('#levers').querySelectorAll('input[data-lever]').forEach(inp => inp.addEventListener('input', () => {
+      const l = r.levers.find(x => x.id === inp.dataset.lever);
+      plan().cuts[l.id] = +inp.value;
+      $(`[data-out="${l.id}"]`).textContent = `−${inp.value}% · −${fmt0(l.recent * inp.value / 100)}/mês`;
+      drawPlan();
+    }));
+    $('#levers').querySelectorAll('input[data-lever]').forEach(inp => inp.addEventListener('change', () => Store.save()));
+    drawPlan();
+  }
+
+  function currentPlanInput() {
+    const r = lastAnalysis, p = plan();
+    const cuts = {}; r.levers.forEach(l => cuts[l.id] = p.cuts[l.id] ?? l.suggestedPct);
+    const subscriptions = r.recurring.filter(x => p.cancel[x.name]).reduce((a, x) => a + x.monthly, 0);
+    return { cuts, subscriptions, pauseInst: p.pauseInst !== false };
+  }
+
+  function drawPlan() {
+    const r = lastAnalysis, target = planTargetValue();
+    const sim = Analysis.simulate(r, currentPlanInput());
+    Charts.groupedBars($('#planChart'), sim.map(x => monthName(x.month, true)), [
+      { name: 'Se nada mudar', values: sim.map(x => x.total), cls: 's2' },
+      { name: 'Com o plano', values: sim.map(x => x.planned), cls: 's1' },
+    ], fmt, fmtShort, { height: 210, refLines: [{ value: target, label: 'Meta', cls: 'yellow' }] });
+    const hit = sim.find(x => x.planned <= target);
+    const saving = sim[0].total - sim[0].planned;
+    const head = hit
+      ? `<div class="check-ok">🎯 Com este plano, a fatura fica abaixo da meta a partir de <b>${monthName(hit.month)}</b>. Economia de ~${fmt0(saving)} já na próxima fatura, ~${fmt0(sum(sim, x => x.total - x.planned))} em 6 meses.</div>`
+      : `<div class="check-warn">Com este plano a fatura cai ~${fmt0(saving)} por mês, mas ainda não chega na meta nos próximos 6 meses (faltam ~${fmt0(sim[5].planned - target)} em ${monthName(sim[5].month)}). Aumentem os cortes ou escolham uma meta intermediária.</div>`;
+    $('#planRoadmap').innerHTML = head + `<ul class="roadmap">${sim.slice(0, 3).map(x => {
+      const st = billStatus(x.planned);
+      return `<li><span class="rm-month">${monthName(x.month)}</span><span class="rm-vals"><s>${fmt0(x.total)}</s> → <b>${fmt0(x.planned)}</b></span><span class="chip ${st.key}">${st.icon} ${st.label}</span><small>${fmt0(x.committed)} já são parcelas contratadas</small></li>`;
+    }).join('')}</ul>`;
+  }
+
+  $('#planTarget').addEventListener('change', e => { plan().target = e.target.value; Store.save(); drawPlan(); });
+  $('#pauseInst').addEventListener('change', e => { plan().pauseInst = e.target.checked; Store.save(); drawPlan(); });
+  $('#applyPlan').onclick = () => {
+    const r = lastAnalysis; if (!r) return;
+    const { cuts } = currentPlanInput();
+    const items = r.levers.filter(l => cuts[l.id] > 0).map(l => ({ id: l.id, value: Math.ceil((l.recent * (1 - cuts[l.id] / 100) + l.inst) / 50) * 50 }));
+    if (!items.length) return toast('Nenhum corte definido no plano');
+    if (!confirm('Definir estes limites mensais?\n\n' + items.map(i => `${Cats.byId[i.id].name}: ${fmt0(i.value)}`).join('\n') + '\n\n(o limite inclui as parcelas que já existem na categoria)')) return;
+    items.forEach(i => D().budgets[i.id] = i.value); Store.save(); render(); toast('✅ Limites atualizados. O Resumo vai avisar quando chegarem perto.');
+  };
+
   // ================= RENDA & FIXAS =================
   function renderRenda() {
     const inc = incomesOf(month);
@@ -607,10 +745,10 @@
   // ---------- render geral ----------
   function render() {
     $('#monthLabel').textContent = monthName(month);
-    renderResumo(); renderCartao(); renderImports(); renderRenda(); renderMetas(); renderAjustes();
+    renderResumo(); renderCartao(); renderImports(); renderAnalise(); renderRenda(); renderMetas(); renderAjustes();
   }
   render();
-  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderResumo, 150); });
+  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { renderResumo(); renderAnalise(); }, 150); });
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

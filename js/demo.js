@@ -6,7 +6,7 @@
     const rnd = seeded(42);
     const [cy, cm] = currentYM.split('-').map(Number);
     const months = [];
-    for (let k = 5; k >= 0; k--) { const d = new Date(cy, cm - 1 - k, 1); months.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+    for (let k = 11; k >= 0; k--) { const d = new Date(cy, cm - 1 - k, 1); months.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
     const first = months[0];
     const people = Store.data.settings.people;
     const incomes = [
@@ -29,7 +29,8 @@
     months.forEach((bm, mi) => {
       const [y, m] = bm.split('-').map(Number);
       merchants.forEach(([name, lo, hi, n]) => {
-        const times = Math.max(1, Math.round(n * (0.7 + rnd() * 0.7)));
+        const growth = /IFOOD|OUTBACK|MADERO/.test(name) ? 0.7 + mi * 0.06 : 1; // delivery e restaurante crescendo
+        const times = Math.max(1, Math.round(n * growth * (0.7 + rnd() * 0.7)));
         for (let i = 0; i < times; i++) {
           const day = 1 + Math.floor(rnd() * 27);
           const d = new Date(y, m - 2, day);
@@ -37,13 +38,14 @@
         }
       });
       // compras parceladas
-      const parc = [['MAGALU GELADEIRA', 4200, 10, 0], ['LATAM AIRLINES', 3100, 6, 2], ['IKEA SOFA', 2400, 8, 3]];
+      const parc = [['MAGALU GELADEIRA', 4200, 10, 0], ['LATAM AIRLINES', 3100, 6, 2], ['IKEA SOFA', 2400, 8, 3], ['AMAZON NOTEBOOK', 5400, 10, 5],
+        ['AIRBNB LISBOA', 2600, 6, 7], ['ZARA BRASIL', 900, 3, 8], ['APPLE.COM IPHONE', 7200, 12, 9], ['RENNER LOJA', 600, 3, 10], ['DECOLAR PACOTE', 4800, 8, 11]];
       parc.forEach(([name, total, n, startIdx]) => {
         const cur = mi - startIdx + 1;
         if (cur >= 1 && cur <= n) tx.push({ date: `${y}-${String(m).padStart(2, '0')}-02`, desc: `${name} ${String(cur).padStart(2, '0')}/${String(n).padStart(2, '0')}`, amount: Math.round(total / n * 100) / 100, bm });
       });
     });
-    const savings = months.slice(0, 5).map((mo, i) => ({ id: Store.uid(), month: mo, amount: [1500, 800, 400, 1200, 300][i], note: 'Poupança' }));
+    const savings = months.slice(0, 11).map((mo, i) => ({ id: Store.uid(), month: mo, amount: [1500, 800, 400, 1200, 300, 600, 0, 200, 900, 0, 300][i], note: 'Poupança' })).filter(x => x.amount);
     return { incomes, fixed, tx, savings };
   }
 

@@ -37,7 +37,7 @@
     if (v <= 0) return 1;
     const p = Math.pow(10, Math.floor(Math.log10(v)));
     const n = v / p;
-    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+    return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(s => n <= s) || 10) * p;
   }
 
   /** Barras agrupadas por mês. series: [{name, values[], cls}] */
@@ -47,15 +47,20 @@
     container.innerHTML = '';
     const W = Math.max(300, container.clientWidth || 640), H = opts.height || 220, m = { t: 12, r: refs.length ? 62 : 8, b: 28, l: 52 };
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img' }, container);
-    const max = niceMax(Math.max(1, ...series.flatMap(s => s.values), ...refs.map(r => r.value)));
+    // passo redondo (1, 2, 2,5 ou 5 × 10ⁿ) e eixo que termina num múltiplo dele
+    const top = Math.max(1, ...series.flatMap(s => s.values), ...refs.map(r => r.value));
+    const raw = top / 4, pw = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(x => x * pw).find(x => x >= raw);
+    const nTicks = Math.ceil(top / step), max = nTicks * step;
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
     const y = v => m.t + ih - (v / max) * ih;
-    for (let i = 0; i <= 4; i++) {
-      const v = (max / 4) * i, yy = y(v);
+    for (let i = 0; i <= nTicks; i++) {
+      const v = step * i, yy = y(v);
       el('line', { x1: m.l, x2: W - m.r, y1: yy, y2: yy, class: i === 0 ? 'axis' : 'grid' }, svg);
       el('text', { x: m.l - 6, y: yy + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = fmtShort(v);
     }
-    const gw = iw / labels.length, bw = Math.min(28, (gw - 14) / series.length - 2);
+    const gw = iw / labels.length, bw = Math.max(5, Math.min(28, (gw * 0.68) / series.length - (series.length > 1 ? 2 : 0)));
+    const every = gw < 22 ? 3 : gw < 30 ? 2 : 1; // muitos meses numa tela estreita: rótulo sim, rótulo não
     labels.forEach((lab, i) => {
       const gx = m.l + i * gw + (gw - (bw + 2) * series.length + 2) / 2;
       series.forEach((s, j) => {
@@ -64,7 +69,7 @@
       });
       const hit = el('rect', { x: m.l + i * gw, y: m.t, width: gw, height: ih, fill: 'transparent' }, svg);
       bindTip(hit, `<b>${lab}</b>` + series.map(ss => `<div><i class="sw ${ss.cls}"></i>${ss.name}: <b>${fmt(ss.values[i] || 0)}</b></div>`).join(''));
-      el('text', { x: m.l + i * gw + gw / 2, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = lab;
+      if (i % every === (labels.length - 1) % every) el('text', { x: m.l + i * gw + gw / 2, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = lab;
     });
     // linhas de referência (ex.: teto da fatura) com rótulo à direita
     let lastY = -99;
@@ -127,5 +132,5 @@
     });
   }
 
-  window.Charts = { groupedBars, splitBar, categoryBars, hideTip };
+  window.Charts = { bindTip, groupedBars, splitBar, categoryBars, hideTip };
 })();

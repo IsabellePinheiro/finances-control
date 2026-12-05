@@ -20,6 +20,7 @@
       <button id="prevMonth" class="icon-btn" aria-label="Mês anterior">‹</button>
       <button id="monthLabel" class="month-label"></button>
       <button id="nextMonth" class="icon-btn" aria-label="Próximo mês">›</button>
+      <button id="settingsBtn" class="icon-btn gear" aria-label="Ajustes">⚙️</button>
     </div>
   </header>
 
@@ -124,6 +125,54 @@
       </div>
     </section>
 
+    <!-- ANÁLISE -->
+    <section id="tab-analise" class="tab">
+      <div class="card">
+        <div class="row-between wrap">
+          <h3>Nosso padrão de consumo</h3>
+          <div class="seg-ctl" id="periodCtl" role="group" aria-label="Período">
+            <button type="button" data-n="3">3 meses</button>
+            <button type="button" data-n="6" class="on">6 meses</button>
+            <button type="button" data-n="12">12 meses</button>
+          </div>
+        </div>
+        <p class="muted" id="periodLabel"></p>
+        <div class="kpis compact four" id="anaKpis"></div>
+        <div id="anaBills"></div>
+      </div>
+
+      <div class="card">
+        <h3>Onde estamos errando mês após mês</h3>
+        <p class="muted">Cada linha é uma categoria; quanto mais forte a cor, mais gastamos naquele mês. Toquem numa linha para ver o detalhe. <span class="dot-legend">●</span> = passou do limite.</p>
+        <div class="heat-wrap" id="heatmap"></div>
+      </div>
+
+      <div class="card">
+        <h3>O que a análise encontrou</h3>
+        <div id="insights"></div>
+      </div>
+
+      <div class="card" id="recurringCard">
+        <h3>Assinaturas e cobranças recorrentes</h3>
+        <p class="muted">Aparecem quase todo mês com o mesmo valor. Marquem as que dá para cancelar: entram no plano abaixo.</p>
+        <ul class="list" id="recurringList"></ul>
+      </div>
+
+      <div class="card plan-card">
+        <h3>Plano para os próximos meses</h3>
+        <p class="muted" id="planIntro"></p>
+        <label class="field">Meta de fatura
+          <select id="planTarget"></select>
+        </label>
+        <label class="check"><input type="checkbox" id="pauseInst" checked> <span><b>Pausar novos parcelamentos</b><br><small class="muted" id="pauseInstNote"></small></span></label>
+        <div id="levers"></div>
+        <div id="planChart"></div>
+        <div id="planRoadmap"></div>
+        <div class="btn-row"><button class="btn" id="applyPlan">Usar como limites por categoria</button></div>
+        <p class="muted small-note">A projeção usa as parcelas que já estão contratadas, a média dos gastos à vista dos últimos 3 meses e o ritmo de novos parcelamentos. É uma estimativa: quanto mais faturas importadas, melhor.</p>
+      </div>
+    </section>
+
     <!-- RENDA & FIXAS -->
     <section id="tab-renda" class="tab">
       <div class="card">
@@ -201,9 +250,10 @@
   <nav class="tabbar" aria-label="Seções">
     <button data-tab="resumo" class="active"><span>📊</span>Resumo</button>
     <button data-tab="cartao"><span>💳</span>Cartão</button>
+    <button data-tab="analise"><span>🧠</span>Análise</button>
     <button data-tab="renda"><span>💰</span>Renda &amp; Fixas</button>
     <button data-tab="metas"><span>🎯</span>Metas</button>
-    <button data-tab="ajustes"><span>⚙️</span>Ajustes</button>
+    <button data-tab="ajustes" class="tab-hidden"><span>⚙️</span>Ajustes</button>
   </nav>
 
   <dialog id="sheet" class="sheet"><div id="sheetBody"></div></dialog>
@@ -214,6 +264,7 @@
   <script src="js/importer.js"></script>
   <script src="js/store.js"></script>
   <script src="js/charts.js"></script>
+  <script src="js/analysis.js"></script>
   <script src="js/demo.js"></script>
   <script src="js/app.js"></script>
 </body>
