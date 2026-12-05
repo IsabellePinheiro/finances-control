@@ -20,12 +20,18 @@
     return den ? num / den : 0;
   }
 
-  function analyze(data, endMonth, nMonths, todayYM) {
-    const tx = data.transactions;
+  const median = arr => { if (!arr.length) return 0; const a = [...arr].sort((x, y) => x - y), h = Math.floor(a.length / 2); return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+
+  function analyze(data, endMonth, nMonths, todayYM, inner) {
+    // viagem fora do teto: a fatura, a projeção e o plano olham só o dia a dia; o mapa de calor mostra tudo
+    const travelOut = !!(data.settings.billLimit || {}).excludeTravel;
+    const allTx = data.transactions;
+    const tx = travelOut ? allTx.filter(t => t.category !== 'viagem') : allTx;
     const months = Array.from({ length: nMonths }, (_, i) => addMonths(endMonth, i - nMonths + 1));
-    const byMonth = {}; months.forEach(m => (byMonth[m] = []));
+    const byMonth = {}, byMonthAll = {}; months.forEach(m => { byMonth[m] = []; byMonthAll[m] = []; });
     tx.forEach(t => { if (byMonth[t.billMonth]) byMonth[t.billMonth].push(t); });
-    const dataMonths = months.filter(m => byMonth[m].length);
+    allTx.forEach(t => { if (byMonthAll[t.billMonth]) byMonthAll[t.billMonth].push(t); });
+    const dataMonths = months.filter(m => byMonthAll[m].length);
     const L = data.settings.billLimit || {};
     const budgets = data.budgets || {};
 
@@ -42,11 +48,12 @@
       slope: slope(bills),
       monthsOver: { yellow: bills.filter(b => L.yellow && b >= L.yellow).length, red: bills.filter(b => L.red && b >= L.red).length, max: bills.filter(b => L.max && b > L.max).length },
       instShare: sum(dataMonths.map(instPart)) / (sum(bills) || 1),
+      travelOut, travel: months.map(m => round(sum(byMonthAll[m].filter(t => t.category === 'viagem'), t => t.amount))),
     };
 
     // ---- matriz categoria × mês
     const cats = {};
-    dataMonths.forEach(m => byMonth[m].forEach(t => {
+    dataMonths.forEach(m => byMonthAll[m].forEach(t => {
       const c = t.category || 'outros';
       const row = cats[c] = cats[c] || { id: c, values: {}, variable: {}, count: {} };
       row.values[m] = (row.values[m] || 0) + t.amount;
@@ -67,8 +74,10 @@
         variableBest: dataMonths.length ? Math.min(...dataMonths.slice(-6).map(m => r.variable[m] || 0)) : 0,
         countAvg: avg(dataMonths.map(m => r.count[m] || 0)),
         instRecent: avg(dataMonths.slice(-3).map(m => (r.values[m] || 0) - (r.variable[m] || 0))),
+        variableMedian: median(dataMonths.map(m => r.variable[m] || 0)),
       };
     }).filter(c => c.total > 0 && c.id !== 'creditos').sort((a, b) => b.total - a.total);
+    result.catVariable = Object.fromEntries(Object.values(cats).map(r => [r.id, dataMonths.map(m => r.variable[m] || 0)]));
 
     // ---- estabelecimentos recorrentes (assinaturas) e "gotas" (muitos gastos pequenos)
     const merch = {};
@@ -109,7 +118,15 @@
 
     // ---- projeção dos próximos meses (a partir da fatura mais recente com dados)
     const base = dataMonths[dataMonths.length - 1];
-    const variableBase = avg(dataMonths.slice(-3).map(m => bill(m) - instPart(m)));
+    // nível "normal" do dia a dia: mediana dos últimos 12 meses. Se os meses recentes foram atípicos
+    // (ex.: morando fora), a projeção usa o maior dos dois, para não prometer uma fatura baixa demais.
+    result.variableMedian = median(dataMonths.map(m => bill(m) - instPart(m)));
+    const b12 = !inner && nMonths < 12 ? analyze(data, endMonth, 12, todayYM, true) : result;
+    const recent3 = avg(dataMonths.slice(-3).map(m => bill(m) - instPart(m)));
+    const variableBase = Math.max(recent3, b12.variableMedian);
+    result.baseFromMedian = b12.variableMedian > recent3;
+    const r12Values = id => { const src = b12.catVariable || result.catVariable; return (src && src[id]) || []; };
+    const catMedian = id => ((b12.categories || result.categories).find(c => c.id === id) || {}).variableMedian || 0;
     const latestByCard = {};
     tx.forEach(t => { if (t.billMonth <= endMonth && (!latestByCard[t.card] || t.billMonth > latestByCard[t.card])) latestByCard[t.card] = t.billMonth; });
     // a projeção começa no mês atual se a última fatura importada for antiga
@@ -124,11 +141,14 @@
     result.variableBase = variableBase;
 
     // ---- sugestões de corte: voltar ao "melhor mês" recente de cada categoria flexível
-    result.levers = result.categories.filter(c => DISCRETIONARY.includes(c.id) && c.variableRecent > 100).map(c => {
-      const target = Math.max(c.variableBest, c.variableRecent * 0.6);
-      const save = Math.max(0, c.variableRecent - target);
-      const pct = c.variableRecent ? Math.min(50, Math.round(save / c.variableRecent * 100 / 5) * 5) : 0;
-      return { id: c.id, recent: c.variableRecent, best: c.variableBest, inst: c.instRecent, suggestedPct: pct };
+    result.levers = result.categories.filter(c => DISCRETIONARY.includes(c.id) && (!travelOut || c.id !== 'viagem')).map(c => ({ c, ref: Math.max(c.variableRecent, catMedian(c.id)) })).filter(x => x.ref > 100).map(({ c, ref }) => {
+      // "melhor mês" ignora meses atípicos (menos da metade do normal, ex.: morando fora) e o corte sugerido vai até 30%
+      const typical = r12Values(c.id).filter(v => v >= ref * 0.5);
+      const best = typical.length ? Math.min(...typical) : ref;
+      const target = Math.max(best, ref * 0.7);
+      const save = Math.max(0, ref - target);
+      const pct = ref ? Math.min(50, Math.round(save / ref * 100 / 5) * 5) : 0;
+      return { id: c.id, recent: ref, best, inst: c.instRecent, suggestedPct: pct };
     }).sort((a, b) => b.recent - a.recent).slice(0, 6);
 
     result.insights = buildInsights(result, L);

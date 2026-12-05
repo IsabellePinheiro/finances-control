@@ -66,6 +66,10 @@
 
   // ================= TETO DA FATURA =================
   const limits = () => D().settings.billLimit || { max: 15000, yellow: 10000, red: 13000 };
+  // com "viagem fora do teto", a viagem continua no cartão (pelos pontos), mas é paga pela reserva de viagem
+  const travelOut = () => !!limits().excludeTravel;
+  const travelOf = ym => sum(txOf(ym).filter(t => t.category === 'viagem'));
+  const tetoValue = ym => sum(txOf(ym)) - (travelOut() ? travelOf(ym) : 0);
   function billStatus(v) {
     const L = limits();
     if (L.max && v > L.max) return { key: 'over', icon: '⛔', label: 'Estourou o teto', msg: `Passamos ${fmt(v - L.max)} do teto de ${fmt(L.max)}.` };
@@ -84,7 +88,7 @@
     return `
       <div class="meter-head">
         <div><div class="meter-label">${compact ? 'Teto da fatura' : 'Fatura de ' + monthName(month)}</div>
-        <div class="meter-value">${fmt(v)} <small>de ${fmt(L.max)}</small></div></div>
+        <div class="meter-value">${fmt(v)} <small>de ${fmt(L.max)}${travelOut() ? ' · sem viagem' : ''}</small></div></div>
         <span class="chip ${st.key}">${st.icon} ${st.label}</span>
       </div>
       <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${L.max}" aria-valuenow="${Math.round(v)}" aria-label="Fatura em relação ao teto">
@@ -96,14 +100,15 @@
       </div>
       <div class="meter-ticks">${labels.map(([t, l]) => `<span style="left:${pct(t)}%">${l}</span>`).join('')}</div>
       <p class="meter-msg">${st.msg}</p>
-      ${credits ? `<p class="meter-note">↩️ Já descontados ${fmt(credits)} em estornos e créditos.</p>` : ''}`;
+      ${credits ? `<p class="meter-note">↩️ Já descontados ${fmt(credits)} em estornos e créditos.</p>` : ''}
+      ${travelOut() && travelOf(month) ? `<p class="meter-note">✈️ Fora do teto: ${fmt(travelOf(month))} de viagem, pagos pela reserva de viagem. Fatura total: ${fmt(sum(txOf(month)))}.</p>` : ''}`;
   }
   function renderBillMeter() {
-    const v = sum(txOf(month));
+    const v = tetoValue(month);
     $('#billMeter').innerHTML = meterHTML(v) + `<div id="billHistory"></div>`;
     $('#billMeter').className = 'card bill-card status-' + billStatus(v).key;
     const months = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5)), L = limits();
-    Charts.groupedBars($('#billHistory'), months.map(m => monthName(m, true)), [{ name: 'Fatura', values: months.map(m => sum(txOf(m))), cls: 's1' }], fmt, fmtShort, {
+    Charts.groupedBars($('#billHistory'), months.map(m => monthName(m, true)), [{ name: travelOut() ? 'Fatura sem viagem' : 'Fatura', values: months.map(tetoValue), cls: 's1' }], fmt, fmtShort, {
       height: 170,
       refLines: [{ value: L.max, label: 'Teto', cls: 'max' }, { value: L.red, label: 'Vermelho', cls: 'red' }, { value: L.yellow, label: 'Amarelo', cls: 'yellow' }].filter(r => r.value),
     });
@@ -409,10 +414,11 @@
     $('#impCancel').onclick = () => { box.hidden = true; fileInput.value = ''; };
   }
 
-  $('#txCatFilter').innerHTML += catOptions('').replace(/selected/g, '');
+  function fillCatFilter() { const cur = $('#txCatFilter').value; $('#txCatFilter').innerHTML = '<option value="">Todas as categorias</option>' + catOptions('').replace(/selected/g, ''); $('#txCatFilter').value = cur; }
   ['#txSearch', '#txCatFilter', '#txSort'].forEach(s => $(s).addEventListener('input', renderCartao));
 
   function renderCartao() {
+    fillCatFilter();
     $('#billMonthLabel').textContent = monthName(month);
     const all = txOf(month);
     $('#billTotal').textContent = fmt(sum(all));
@@ -442,7 +448,8 @@
     const t = D().transactions.find(x => x.id === id);
     const key = Cats.merchantKey(t.description);
     const similar = D().transactions.filter(o => o.id !== id && Cats.merchantKey(o.description) === key).length;
-    const apply = similar > 0 ? confirm(`Aplicar "${Cats.byId[e.target.value].name}" também aos outros ${similar} lançamento(s) de "${t.description}" e aos próximos que forem importados?`) : true;
+    // categorias próprias (ex.: compras para os pais) valem só para o lançamento escolhido, nunca para a loja toda
+    const apply = Cats.byId[e.target.value]?.custom ? false : similar > 0 ? confirm(`Aplicar "${Cats.byId[e.target.value].name}" também aos outros ${similar} lançamento(s) de "${t.description}" e aos próximos que forem importados?`) : true;
     Store.setCategory(id, e.target.value, apply);
     render();
   });
@@ -514,7 +521,8 @@
     if (!isVisible('tab-analise')) return; // gráficos precisam da largura real
     const r = lastAnalysis = Analysis.analyze(D(), month, anaN, ymOf(new Date()));
     const n = r.dataMonths.length;
-    $('#periodLabel').textContent = `${monthName(r.months[0])} a ${monthName(month)} · ${n} fatura${n === 1 ? '' : 's'} com dados`;
+    const travelTotal = r.travel.reduce((a, v) => a + v, 0);
+    $('#periodLabel').textContent = `${monthName(r.months[0])} a ${monthName(month)} · ${n} fatura${n === 1 ? '' : 's'} com dados` + (r.travelOut ? ` · valores sem viagem (${fmt0(travelTotal)} de viagem no período, fora do teto)` : '');
     if (n < 2) {
       const msg = '<p class="empty-list">Importem pelo menos 2 faturas neste período para a análise aparecer (o ideal são 6 ou mais).</p>';
       ['#anaKpis', '#anaBills', '#heatmap', '#insights', '#recurringList', '#levers', '#planChart', '#planRoadmap'].forEach(sel => $(sel).innerHTML = '');
@@ -575,18 +583,18 @@
     const r = lastAnalysis; if (!r || r.dataMonths.length < 2) return;
     const p = plan(), L = limits();
     const next = r.projection[0];
-    $('#planIntro').innerHTML = `Se nada mudar, a fatura de <b>${monthName(next.month)}</b> deve ficar em torno de <b>${fmt0(next.total)}</b>: ${fmt0(next.committed)} de parcelas já contratadas + ${fmt0(next.variable)} de gastos à vista (média recente)${next.snowball ? ` + ${fmt0(next.snowball)} de novos parcelamentos, se o ritmo continuar` : ''}.`;
+    $('#planIntro').innerHTML = `Se nada mudar, a fatura${r.travelOut ? ' (sem viagem)' : ''} de <b>${monthName(next.month)}</b> deve ficar em torno de <b>${fmt0(next.total)}</b>: ${fmt0(next.committed)} de parcelas já contratadas + ${fmt0(next.variable)} de gastos à vista (${r.baseFromMedian ? 'nível normal dos últimos 12 meses' : 'média recente'})${next.snowball ? ` + ${fmt0(next.snowball)} de novos parcelamentos, se o ritmo continuar` : ''}.`;
     $('#planTarget').innerHTML = [['yellow', `Voltar ao verde: abaixo de ${fmt0(L.yellow)}`], ['red', `Sair do vermelho: abaixo de ${fmt0(L.red)}`], ['max', `Ficar abaixo do teto: ${fmt0(L.max)}`]]
       .filter(([k]) => L[k]).map(([k, l]) => `<option value="${k}" ${p.target === k ? 'selected' : ''}>${l}</option>`).join('');
     $('#pauseInst').checked = p.pauseInst !== false;
     $('#pauseInstNote').innerHTML = r.newInst.perMonthCount >= 0.5
       ? `Hoje vocês começam ~${Math.max(1, Math.round(r.newInst.perMonthCount))} parcelamento${Math.round(r.newInst.perMonthCount) > 1 ? 's' : ''} novo${Math.round(r.newInst.perMonthCount) > 1 ? 's' : ''} por mês, e cada leva soma ${fmt0(r.newInst.perMonthValue)}/mês nas faturas seguintes.`
       : 'Vocês quase não têm feito parcelamentos novos. Ótimo, mantenham assim.';
-    $('#levers').innerHTML = r.levers.length ? `<p class="lever-head">Cortes nos gastos à vista <small>(sugestão: voltar ao nível do melhor mês recente)</small></p>` + r.levers.map(l => {
+    $('#levers').innerHTML = r.levers.length ? `<p class="lever-head">Cortes nos gastos à vista <small>(sugestão: voltar ao melhor mês normal, no máximo −30%)</small></p>` + r.levers.map(l => {
       const pct = p.cuts[l.id] ?? l.suggestedPct;
       return `<div class="lever"><div class="lever-top"><span>${catLabel(l.id)}</span><b data-out="${l.id}">−${pct}% · −${fmt0(l.recent * pct / 100)}/mês</b></div>
         <input type="range" min="0" max="60" step="5" value="${pct}" data-lever="${l.id}" aria-label="Corte em ${esc(Cats.byId[l.id]?.name || l.id)}">
-        <div class="lever-sub">média recente ${fmt0(l.recent)}/mês · melhor mês ${fmt0(l.best)}</div></div>`;
+        <div class="lever-sub">nível normal ${fmt0(l.recent)}/mês · melhor mês ${fmt0(l.best)}</div></div>`;
     }).join('') : '';
     $('#levers').querySelectorAll('input[data-lever]').forEach(inp => inp.addEventListener('input', () => {
       const l = r.levers.find(x => x.id === inp.dataset.lever);
@@ -680,7 +688,8 @@
     const st = D().settings;
     const L = limits();
     $('#limitYellow').value = L.yellow || ''; $('#limitRed').value = L.red || ''; $('#limitMax').value = L.max || '';
-    $('#limitPreview').innerHTML = `<div class="meter-compact status-${billStatus(sum(txOf(month))).key}">${meterHTML(sum(txOf(month)), true)}</div>`;
+    $('#limitPreview').innerHTML = `<div class="meter-compact status-${billStatus(tetoValue(month)).key}">${meterHTML(tetoValue(month), true)}</div>`;
+    $('#excludeTravel').checked = travelOut();
     $('#goalPct').value = st.savingsGoalPct; $('#goalPctOut').textContent = ` ${st.savingsGoalPct}% · ${fmt(summary(month).income * st.savingsGoalPct / 100)}/mês`;
     $('#targetName').value = st.savingsTargetName || ''; $('#targetValue').value = st.savingsTarget || '';
     const totalSaved = sum(D().savings);
@@ -695,11 +704,12 @@
       : '<li class="empty-list">Ainda nada registrado. Cada real guardado conta! 💪</li>';
     $('#budgetForm').innerHTML = Cats.CATEGORIES.map(c => `<label class="field">${c.emoji} ${c.name}<input type="number" inputmode="decimal" min="0" step="50" data-cat="${c.id}" value="${D().budgets[c.id] || ''}" placeholder="sem limite"></label>`).join('');
   }
+  $('#excludeTravel').addEventListener('change', e => { D().settings.billLimit = { ...limits(), excludeTravel: e.target.checked }; Store.save(); render(); toast(e.target.checked ? 'Viagem fora do teto' : 'Viagem conta no teto'); });
   ['#limitYellow', '#limitRed', '#limitMax'].forEach(sel => $(sel).addEventListener('change', () => {
     const y = +$('#limitYellow').value || 0, r = +$('#limitRed').value || 0, m = +$('#limitMax').value || 0;
     if (!m) return toast('Definam o teto máximo');
     if ((y && r && y >= r) || (r && r > m) || (y && y > m)) return toast('⚠️ Use: amarelo < vermelho ≤ teto');
-    D().settings.billLimit = { yellow: y, red: r, max: m }; Store.save(); render(); toast('Teto salvo');
+    D().settings.billLimit = { ...limits(), yellow: y, red: r, max: m }; Store.save(); render(); toast('Teto salvo');
   }));
   $('#goalPct').oninput = e => { D().settings.savingsGoalPct = +e.target.value; Store.save(); render(); };
   $('#targetName').onchange = e => { D().settings.savingsTargetName = e.target.value; Store.save(); render(); };
@@ -714,8 +724,25 @@
   // ================= AJUSTES =================
   function renderAjustes() {
     const st = D().settings;
+    const custom = st.customCategories || [];
+    $('#customCats').innerHTML = custom.length ? custom.map(c => {
+      const n = D().transactions.filter(t => t.category === c.id);
+      return `<li data-id="${esc(c.id)}"><div class="li-main"><div class="li-title">${esc(c.emoji || '🏷️')} ${esc(c.name)}</div><div class="li-sub">${n.length} lançamento${n.length === 1 ? '' : 's'} · ${fmt(sum(n))}</div></div><button class="li-del" aria-label="Remover categoria">×</button></li>`;
+    }).join('') : '<li class="empty-list">Nenhuma categoria própria ainda.</li>';
     $('#person1').value = st.people[0]; $('#person2').value = st.people[1]; $('#currency').value = st.currency;
   }
+  $('#addCatForm').onsubmit = e => {
+    e.preventDefault();
+    const name = $('#newCatName').value.trim(); if (!name) return;
+    Store.addCategory(name, $('#newCatEmoji').value.trim() || '🏷️');
+    $('#newCatName').value = ''; $('#newCatEmoji').value = ''; render(); toast(`Categoria "${name}" criada`);
+  };
+  $('#customCats').addEventListener('click', e => {
+    if (!e.target.classList.contains('li-del')) return;
+    const id = e.target.closest('li').dataset.id, c = Cats.byId[id];
+    if (!confirm(`Remover a categoria "${c.name}"? Os lançamentos dela voltam para Outros.`)) return;
+    Store.removeCategory(id); render();
+  });
   $('#person1').onchange = e => { renamePerson(0, e.target.value); };
   $('#person2').onchange = e => { renamePerson(1, e.target.value); };
   function renamePerson(i, name) {

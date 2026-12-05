@@ -57,5 +57,16 @@
     return 'outros';
   }
 
-  window.Cats = { CATEGORIES, byId, categorize, merchantKey, normalize };
+  /** Categorias criadas pelo casal (ex.: gastos com os pais). Entram antes de Estornos/Outros
+   *  e não têm palavras-chave: são escolhidas à mão ou por regra aprendida. */
+  function setCustom(list) {
+    for (let i = CATEGORIES.length - 1; i >= 0; i--) if (CATEGORIES[i].custom) { delete byId[CATEGORIES[i].id]; CATEGORIES.splice(i, 1); }
+    const at = CATEGORIES.findIndex(c => c.id === 'creditos');
+    (list || []).forEach((c, i) => {
+      const cat = { id: c.id, name: c.name, emoji: c.emoji || '🏷️', keywords: [], custom: true };
+      CATEGORIES.splice(at + i, 0, cat); byId[cat.id] = cat;
+    });
+  }
+
+  window.Cats = { CATEGORIES, byId, categorize, merchantKey, normalize, setCustom };
 })();

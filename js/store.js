@@ -20,6 +20,7 @@
   try { data = Object.assign(DEFAULT(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); }
   catch { data = DEFAULT(); }
   data.settings = Object.assign(DEFAULT().settings, data.settings);
+  Cats.setCustom(data.settings.customCategories);
   // migração: "Compras" foi dividida em Compras online e Varejo & Lojas
   if (!data.migratedVarejo) {
     data.transactions.forEach(t => { if (t.category === 'compras' && !data.rules[Cats.merchantKey(t.description)] && Cats.categorize(t.description) === 'varejo') t.category = 'varejo'; });
@@ -129,10 +130,30 @@
         inc.transactions.forEach(t => { if (!seen.has(txHash(t))) { data.transactions.push(t); seen.add(txHash(t)); } });
         Object.assign(data.rules, inc.rules || {});
         data.budgets = Object.assign({}, inc.budgets || {}, data.budgets);
+        // categorias próprias do outro aparelho (ou de um arquivo de ajustes)
+        const mine = data.settings.customCategories = data.settings.customCategories || [];
+        ((inc.settings && inc.settings.customCategories) || []).forEach(c => { if (!mine.some(m => m.id === c.id)) mine.push(c); });
+        // regras novas valem também para o que já foi importado
+        data.transactions.forEach(t => { const r = data.rules[Cats.merchantKey(t.description)]; if (r && t.category !== r) t.category = r; });
       }
+      Cats.setCustom(data.settings.customCategories);
       save();
     },
-    reset() { data = DEFAULT(); save(); },
+    reset() { data = DEFAULT(); Cats.setCustom([]); save(); },
+    addCategory(name, emoji) {
+      const base = Cats.normalize(name).trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
+      let id = 'c-' + base, n = 2; while (Cats.byId[id]) id = 'c-' + base + '-' + n++;
+      (data.settings.customCategories = data.settings.customCategories || []).push({ id, name, emoji });
+      Cats.setCustom(data.settings.customCategories); save(); return id;
+    },
+    removeCategory(id) {
+      data.settings.customCategories = (data.settings.customCategories || []).filter(c => c.id !== id);
+      data.transactions.forEach(t => { if (t.category === id) t.category = 'outros'; });
+      data.fixed.forEach(f => { if (f.category === id) f.category = 'outros'; });
+      Object.keys(data.rules).forEach(k => { if (data.rules[k] === id) delete data.rules[k]; });
+      delete data.budgets[id];
+      Cats.setCustom(data.settings.customCategories); save();
+    },
   };
 
   window.Store = Store;

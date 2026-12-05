@@ -111,7 +111,7 @@
         </div>
         <div class="filters">
           <input type="search" id="txSearch" placeholder="Buscar (ex.: ifood)">
-          <select id="txCatFilter"><option value="">Todas as categorias</option></select>
+          <select id="txCatFilter"></select>
           <select id="txSort"><option value="date">Mais recentes</option><option value="amount">Maiores valores</option></select>
         </div>
         <ul class="txlist" id="txList"></ul>
@@ -198,6 +198,7 @@
           <label class="field">🔴 Vermelho a partir de<input type="number" inputmode="decimal" min="0" step="500" id="limitRed"></label>
           <label class="field">⛔ Teto máximo<input type="number" inputmode="decimal" min="0" step="500" id="limitMax"></label>
         </div>
+        <label class="check"><input type="checkbox" id="excludeTravel"> <span><b>Viagem fica fora do teto</b><br><small class="muted">Continua no cartão (pelos pontos), mas é paga pela reserva de viagem. O teto passa a medir só o dia a dia.</small></span></label>
         <div id="limitPreview"></div>
       </div>
       <div class="card">
@@ -229,6 +230,12 @@
         <label class="field">Moeda
           <select id="currency"><option value="BRL">Real (R$)</option><option value="EUR">Euro (€)</option><option value="USD">Dólar (US$)</option></select>
         </label>
+      </div>
+      <div class="card">
+        <h3>Nossas categorias</h3>
+        <p class="muted">Para acompanhar gastos específicos, como compras para os pais. Depois é só escolher a categoria no lançamento, na aba Cartão.</p>
+        <ul class="list" id="customCats"></ul>
+        <form id="addCatForm" class="cat-form"><input id="newCatEmoji" maxlength="4" placeholder="🏷️" aria-label="Emoji"><input id="newCatName" placeholder="Nome (ex.: Pais da Bell)" aria-label="Nome da categoria" required><button class="btn small">Adicionar</button></form>
       </div>
       <div class="card">
         <h3>Compartilhar e backup</h3>
