@@ -280,5 +280,5 @@
     return { rows: rows.map(r => ({ ...r, installment: installment(r.desc) })), skippedPayments, billMonth, dueInfo, statedTotal, previousBalance, paymentsTotal };
   }
 
-  window.Importer = { detectDueDate, isCredit, parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };
+  window.Importer = { detectDueDate, isCredit, isPayment, parseStatement, parsePDF, parsePDFLines, parseNumber, parseDate, installment };
 })();

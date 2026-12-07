@@ -384,3 +384,12 @@ input.needs-check { outline: 2px solid var(--warning); }
 
 .cat-form { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; margin-top: 10px; }
 .cat-form input:first-child { text-align: center; }
+
+/* fatura automática (Open Finance) */
+.of-status { margin-top: 12px; font-size: 13px; color: var(--text-2); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.of-help { margin-top: 12px; font-size: 13px; }
+.of-help summary { cursor: pointer; color: var(--text-2); }
+.of-help ol { padding-left: 18px; margin: 8px 0; line-height: 1.5; }
+.of-help code, #ofInfo code { font-size: 12px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+#ofCard .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pill.pending { opacity: .75; }

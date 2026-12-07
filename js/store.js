@@ -76,7 +76,11 @@
     uid,
     add(list, item) { item.id = item.id || uid(); data[list].push(item); save(); return item; },
     update(list, id, patch) { const it = data[list].find(x => x.id === id); if (it) Object.assign(it, patch); save(); },
-    remove(list, id) { data[list] = data[list].filter(x => x.id !== id); save(); },
+    remove(list, id) {
+      const it = data[list].find(x => x.id === id);
+      if (it && it.extId) (data.ofIgnored = data.ofIgnored || []).push(it.extId); // não trazer de novo na próxima sincronização
+      data[list] = data[list].filter(x => x.id !== id); save();
+    },
 
     importTransactions(rows, billMonth, card, file) {
       const importId = uid();
@@ -96,6 +100,46 @@
       }
       save();
       return { added, dup };
+    },
+
+    /** Lançamentos vindos do Open Finance (cada um com extId, o id do banco).
+     *  - o que já existe (mesmo extId) é atualizado, mantendo a categoria que vocês escolheram;
+     *  - faturas que já foram importadas por arquivo (PDF/CSV/OFX) não são tocadas;
+     *  - compra que sumiu da fatura aberta (pendente cancelada) é removida. */
+    syncOpenFinance(rows, { card, openMonths = [] } = {}) {
+      const byExt = new Map(data.transactions.filter(t => t.extId).map(t => [t.extId, t]));
+      const fileMonths = new Set(data.transactions.filter(t => t.source === 'import' && t.card !== 'Cartão de exemplo').map(t => t.billMonth));
+      const ignored = new Set(data.ofIgnored || []);
+      const fileHashes = new Set(data.transactions.filter(t => !t.extId).map(txHash));
+      let added = 0, updated = 0, removed = 0, skipped = 0;
+      const skippedMonths = new Set();
+      const seen = new Set();
+      for (const r of rows) {
+        seen.add(r.extId);
+        const amount = Math.round(r.amount * 100) / 100;
+        const old = byExt.get(r.extId);
+        if (old) {
+          if (old.amount !== amount || old.billMonth !== r.billMonth || old.date !== r.date || old.description !== r.desc) {
+            Object.assign(old, { amount, billMonth: r.billMonth, date: r.date, description: r.desc, installment: r.installment || null });
+            updated++;
+          }
+          old.pending = r.status === 'PENDING';
+          continue;
+        }
+        const t = { id: uid(), extId: r.extId, date: r.date, description: r.desc, amount, category: creditCategory(r.desc, amount),
+          billMonth: r.billMonth, card: card || 'Cartão', installment: r.installment || null, source: 'openfinance', pending: r.status === 'PENDING', importedAt: new Date().toISOString() };
+        if (ignored.has(r.extId)) continue; // vocês apagaram este lançamento: não volta
+        if (fileMonths.has(r.billMonth)) { skipped++; skippedMonths.add(r.billMonth); continue; }
+        if (fileHashes.has(txHash(t))) { skipped++; continue; }
+        data.transactions.push(t); added++;
+      }
+      // fatura ainda aberta: o que o banco não manda mais (compra pendente cancelada) sai daqui também
+      const open = new Set(openMonths);
+      const before = data.transactions.length;
+      data.transactions = data.transactions.filter(t => !(t.source === 'openfinance' && open.has(t.billMonth) && !seen.has(t.extId)));
+      removed = before - data.transactions.length;
+      save();
+      return { added, updated, removed, skipped, skippedMonths: [...skippedMonths].sort() };
     },
 
     /** Muda a categoria de um lançamento e, opcionalmente, cria regra para os parecidos. */

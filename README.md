@@ -26,6 +26,19 @@ Funciona no navegador do celular e do computador, pode ser **instalado na tela i
 - Em **Cartão → Arquivos importados** dá para mudar o mês de um arquivo ou desfazer só aquela importação.
 - **Estornos e créditos** (ESTORNO, REFUND, REEMBOLSO, TAXFREE, INCLUSÃO, CRÉDITO DE…, DEVOLUÇÃO, CASHBACK) sempre **abatem** a fatura, mesmo quando o banco imprime o valor sem sinal de menos. Os que não têm categoria própria vão para ↩️ *Estornos & Créditos*.
 
+## Fatura automática (Open Finance)
+
+Em vez de importar o PDF todo mês, o app pode buscar as compras do cartão sozinho pelo **Open Finance**, usando o [Meu Pluggy](https://meu.pluggy.ai) (gratuito para uso pessoal, até 5 conexões).
+
+- A busca passa pela função [`api/pluggy.js`](api/pluggy.js) na Vercel, porque o Client Secret da Pluggy não pode ficar no navegador. A função não guarda nada: só repassa os lançamentos para o aparelho.
+- A rota é protegida por um código de acesso (`APP_SYNC_TOKEN`) que fica só no aparelho de vocês (fora do backup).
+- O mês de cada compra vem da fatura informada pelo banco (vencimento). Pagamentos da fatura anterior são ignorados; estornos abatem; compras pendentes aparecem com ⏳ e somem se o banco cancelar.
+- Faturas já importadas por arquivo não são mexidas. Lançamento apagado à mão não volta na próxima busca. A categoria que vocês escolherem é mantida.
+- O app busca sozinho ao abrir (no máximo a cada 6 h) e tem o botão **Atualizar** na aba Cartão. O Meu Pluggy atualiza os dados do banco uma vez por dia.
+- A autorização do Open Finance vale 1 ano; o app avisa 30 dias antes de vencer.
+
+Configuração passo a passo: ⚙️ Ajustes → *Fatura automática* → *Como configurar*. As variáveis estão em [`.env.example`](.env.example).
+
 Há um arquivo de teste em [`exemplos/fatura-nubank-2026-12.csv`](exemplos/fatura-nubank-2026-12.csv).
 
 > 🔒 **Privacidade:** a fatura é lida só no aparelho; nada é enviado para servidor. Os dados ficam no `localStorage` do navegador. O `.gitignore` impede que backups `.json` e arquivos `.ofx` sejam commitados — **não coloquem faturas reais no repositório**.

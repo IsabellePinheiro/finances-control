@@ -96,6 +96,7 @@
           <span>📄 Toque para escolher o arquivo<br><small>ou arraste aqui (PDF, CSV ou OFX)</small></span>
         </label>
         <div id="importPreview" hidden></div>
+        <div id="ofStatus" class="of-status" hidden></div>
       </div>
 
       <div class="card">
@@ -109,6 +110,7 @@
           <div class="kpi"><span>Estornos/créditos</span><b id="billCount">—</b></div>
           <div class="kpi"><span>Parcelados</span><b id="billInst">—</b></div>
         </div>
+        <div id="bankCheck"></div>
         <div class="filters">
           <input type="search" id="txSearch" placeholder="Buscar (ex.: ifood)">
           <select id="txCatFilter"></select>
@@ -237,6 +239,29 @@
         <ul class="list" id="customCats"></ul>
         <form id="addCatForm" class="cat-form"><input id="newCatEmoji" maxlength="4" placeholder="🏷️" aria-label="Emoji"><input id="newCatName" placeholder="Nome (ex.: Pais da Bell)" aria-label="Nome da categoria" required><button class="btn small">Adicionar</button></form>
       </div>
+      <div class="card" id="ofCard">
+        <h3>Fatura automática (Open Finance)</h3>
+        <p class="muted">Com o cartão conectado no <b>Meu Pluggy</b>, o app busca as compras sozinho, sem precisar importar o PDF. As faturas que vocês já importaram por arquivo ficam como estão.</p>
+        <div id="ofInfo"></div>
+        <form id="ofForm">
+          <label class="field">Código de acesso<input type="password" id="ofToken" autocomplete="off" placeholder="o mesmo APP_SYNC_TOKEN da Vercel"></label>
+          <div class="grid2">
+            <label class="field">Cartão no app<input type="text" id="ofCardName" list="ofCardList"><datalist id="ofCardList"></datalist></label>
+            <label class="field">Buscar a partir da fatura de<input type="month" id="ofStart"></label>
+          </div>
+          <div class="btn-row"><button class="btn" id="ofSave">Salvar e buscar agora</button><button type="button" class="btn secondary" id="ofForget" hidden>Desconectar este aparelho</button></div>
+        </form>
+        <details class="of-help"><summary>Como configurar (uma vez só)</summary>
+          <ol>
+            <li>Criem conta em <b>meu.pluggy.ai</b> e conectem o C6 Bank (cada um autoriza o próprio CPF; o banco pede confirmação no app dele).</li>
+            <li>No <b>dashboard.pluggy.ai</b> (mesma conta): Applications → criem uma aplicação de desenvolvimento → anotem Client ID e Client Secret.</li>
+            <li>Na aplicação, abram <b>Demo → Connect Account → MeuPluggy</b> e entrem com a conta do Meu Pluggy. Copiem o <b>id</b> de cada banco em <i>Connected Items</i>.</li>
+            <li>Na Vercel (Settings → Environment Variables) criem <code>PLUGGY_CLIENT_ID</code>, <code>PLUGGY_CLIENT_SECRET</code>, <code>PLUGGY_ITEM_IDS</code> (ids separados por vírgula) e <code>APP_SYNC_TOKEN</code> (uma senha longa inventada por vocês). Depois, Redeploy.</li>
+            <li>Aqui, digitem o mesmo <code>APP_SYNC_TOKEN</code> e toquem em <b>Salvar e buscar agora</b>. Façam isso nos dois celulares.</li>
+          </ol>
+          <p class="muted">A autorização vale 1 ano; o app avisa quando estiver perto de vencer. O Meu Pluggy atualiza os dados uma vez por dia.</p>
+        </details>
+      </div>
       <div class="card">
         <h3>Compartilhar e backup</h3>
         <p class="muted">Os dados ficam guardados neste aparelho. Para o outro ver no celular dele: <b>Exportar</b> aqui e <b>Importar (mesclar)</b> lá — os lançamentos repetidos são ignorados.</p>
@@ -270,6 +295,7 @@
   <script src="js/categories.js"></script>
   <script src="js/importer.js"></script>
   <script src="js/store.js"></script>
+  <script src="js/openfinance.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/analysis.js"></script>
   <script src="js/demo.js"></script>

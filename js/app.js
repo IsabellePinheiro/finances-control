@@ -426,6 +426,11 @@
     $('#billCount').textContent = cr.length ? fmt(sum(cr)) : '—';
     $('#billInst').textContent = fmt(sum(all.filter(t => t.installment)));
     $('#clearBillBtn').hidden = !all.length;
+    // conferência com o total que o banco informa (Open Finance)
+    const bank = OpenFinance.bankTotal(month), fromBank = all.filter(t => t.source === 'openfinance');
+    $('#bankCheck').innerHTML = bank == null || !fromBank.length ? '' : Math.abs(bank - sum(all)) < 1
+      ? `<div class="check-ok">✅ Confere com o total que o C6 informa para esta fatura (${fmtExact(bank)}).</div>`
+      : `<div class="check-warn">ℹ️ O banco informa ${fmtExact(bank)} para esta fatura e aqui somam ${fmtExact(sum(all))}. A diferença pode ser resto da fatura anterior, juros/IOF ou compras ainda pendentes.</div>`;
     const q = Cats.normalize($('#txSearch').value).trim(), cat = $('#txCatFilter').value;
     let list = all.filter(t => (!q || Cats.normalize(t.description).includes(q)) && (!cat || t.category === cat));
     list.sort($('#txSort').value === 'amount' ? (a, b) => b.amount - a.amount : (a, b) => b.date.localeCompare(a.date));
@@ -434,7 +439,7 @@
       <li data-id="${t.id}">
         <div class="li-main">
           <div class="li-title">${esc(t.description)}</div>
-          <div class="li-sub">${new Date(t.date + 'T12:00').toLocaleDateString('pt-BR')}${t.installment ? `<span class="pill">${t.installment.cur}/${t.installment.total}</span>` : ''}${t.amount < 0 ? '<span class="pill credit">↩️ crédito</span>' : ''}${multiCard ? `<span class="pill">${esc(t.card)}</span>` : ''}</div>
+          <div class="li-sub">${new Date(t.date + 'T12:00').toLocaleDateString('pt-BR')}${t.installment ? `<span class="pill">${t.installment.cur}/${t.installment.total}</span>` : ''}${t.amount < 0 ? '<span class="pill credit">↩️ crédito</span>' : ''}${t.pending ? '<span class="pill pending">⏳ pendente</span>' : ''}${multiCard ? `<span class="pill">${esc(t.card)}</span>` : ''}</div>
           <select class="cat-select" aria-label="Categoria">${catOptions(t.category)}</select>
         </div>
         <span class="li-amount ${t.amount < 0 ? 'neg' : ''}">${fmtExact(t.amount)}</span>
@@ -769,12 +774,66 @@
   $('#resetBtn').onclick = () => { if (confirm('Apagar tudo? Façam um backup antes. Isso não pode ser desfeito.')) { Store.reset(); render(); } };
   $('#loadDemo').onclick = () => { Demo.load(ymOf(new Date())); month = ymOf(new Date()); render(); toast('Dados de exemplo carregados — apaguem em Ajustes quando quiserem'); };
 
+  // ================= FATURA AUTOMÁTICA (Open Finance) =================
+  const ago = iso => {
+    const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    return min < 2 ? 'agora há pouco' : min < 60 ? `há ${min} min` : min < 48 * 60 ? `há ${Math.round(min / 60)} h` : `em ${new Date(iso).toLocaleDateString('pt-BR')}`;
+  };
+  function renderOF() {
+    const c = OpenFinance.config, last = c.last;
+    $('#ofToken').value = c.token || '';
+    $('#ofCardName').value = c.card || OpenFinance.defaultCard();
+    $('#ofCardList').innerHTML = [...new Set(D().transactions.map(t => t.card).filter(x => x && x !== 'Cartão de exemplo'))].map(x => `<option>${esc(x)}</option>`).join('');
+    $('#ofStart').value = c.startMonth || OpenFinance.defaultStartMonth();
+    $('#ofForget').hidden = !c.token;
+    $('#ofSave').textContent = c.token ? 'Salvar e buscar agora' : 'Conectar e buscar agora';
+    let info = '';
+    if (last) {
+      const days = last.consentExpiresAt ? Math.ceil((new Date(last.consentExpiresAt) - Date.now()) / 864e5) : null;
+      info += `<div class="check-ok">🔄 Última busca ${ago(last.at)}${last.institutions && last.institutions.length ? ` · ${last.institutions.map(esc).join(', ')}` : ''}: ${last.added} novo(s), ${last.updated} atualizado(s)${last.removed ? `, ${last.removed} removido(s)` : ''}.${last.skippedMonths && last.skippedMonths.length ? `<br><small>Faturas já importadas por arquivo não foram mexidas: ${last.skippedMonths.map(m => monthName(m)).join(', ')}.</small>` : ''}</div>`;
+      if (days != null && days <= 30) info += `<div class="check-warn">⚠️ A autorização do Open Finance ${days <= 0 ? '<b>venceu</b>' : `vence em <b>${days} dia(s)</b>`}. Renovem no meu.pluggy.ai e depois em Demo → Connect Account → MeuPluggy no dashboard da Pluggy.</div>`;
+      (last.problems || []).forEach(p => { info += `<div class="check-warn">⚠️ ${esc(p)}</div>`; });
+    }
+    if (c.error) info += `<div class="check-warn">⚠️ Última tentativa falhou: ${esc(c.error)}</div>`;
+    $('#ofInfo').innerHTML = info;
+    const st = $('#ofStatus');
+    st.hidden = !c.token;
+    if (c.token) st.innerHTML = `<span>🔄 Fatura automática (C6) · ${last ? 'atualizada ' + ago(last.at) : 'ainda não buscada'}</span><button class="btn small secondary" id="ofNow">Atualizar</button>`;
+  }
+  async function runSync(silent) {
+    const btns = ['#ofSave', '#ofNow'].map(s => $(s)).filter(Boolean);
+    btns.forEach(b => { b.disabled = true; b.dataset.label = b.textContent; b.textContent = 'Buscando…'; });
+    try {
+      const r = await OpenFinance.sync();
+      OpenFinance.configure({ error: null });
+      render();
+      if (!silent || r.added || r.removed) toast(r.added || r.updated || r.removed ? `🔄 Fatura atualizada: ${r.added} novo(s)${r.updated ? `, ${r.updated} atualizado(s)` : ''}${r.removed ? `, ${r.removed} removido(s)` : ''}` : '🔄 Nada novo no cartão');
+    } catch (e) {
+      OpenFinance.configure({ error: e.message });
+      render();
+      if (!silent) toast('⚠️ ' + e.message);
+    } finally { btns.forEach(b => { b.disabled = false; if (b.textContent === 'Buscando…') b.textContent = b.dataset.label; }); }
+  }
+  $('#ofForm').onsubmit = e => {
+    e.preventDefault();
+    const token = $('#ofToken').value.trim();
+    if (!token) { toast('Digitem o código de acesso'); return; }
+    OpenFinance.configure({ token, card: $('#ofCardName').value.trim() || OpenFinance.defaultCard(), startMonth: $('#ofStart').value || OpenFinance.defaultStartMonth() });
+    runSync(false);
+  };
+  $('#ofForget').onclick = () => {
+    if (!confirm('Desconectar a fatura automática neste aparelho? Os lançamentos que já vieram continuam aqui.')) return;
+    OpenFinance.forget(); render(); toast('Fatura automática desconectada neste aparelho');
+  };
+  $('#ofStatus').addEventListener('click', e => { if (e.target.id === 'ofNow') runSync(false); });
+
   // ---------- render geral ----------
   function render() {
     $('#monthLabel').textContent = monthName(month);
-    renderResumo(); renderCartao(); renderImports(); renderAnalise(); renderRenda(); renderMetas(); renderAjustes();
+    renderResumo(); renderCartao(); renderImports(); renderAnalise(); renderRenda(); renderMetas(); renderAjustes(); renderOF();
   }
   render();
+  if (OpenFinance.due() && navigator.onLine !== false) runSync(true);
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { renderResumo(); renderAnalise(); }, 150); });
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
