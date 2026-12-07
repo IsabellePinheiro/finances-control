@@ -76,6 +76,8 @@ async function readItem(itemId, apiKey, from, fetchImpl) {
     accounts: [],
   };
   const accounts = await pluggy(`/accounts?itemId=${encodeURIComponent(itemId)}`, apiKey, fetchImpl);
+  // resumo de todas as contas (sem valores) para entender o que o banco compartilhou
+  info.accountsSeen = (accounts.results || []).map(a => `${a.type || '?'}/${a.subtype || '?'}`);
   for (const acc of accounts.results || []) {
     if (acc.type !== 'CREDIT') continue; // só cartão de crédito
     const bills = await pluggy(`/bills?accountId=${acc.id}&pageSize=100`, apiKey, fetchImpl).catch(() => ({ results: [] }));

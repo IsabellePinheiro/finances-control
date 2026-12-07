@@ -26,22 +26,31 @@
   function prepare(payload, { startMonth, today = todayISO() } = {}) {
     const rows = [], bills = {}, openMonths = new Set(), problems = [];
     let payments = 0;
+    const diag = { accounts: [], cards: 0, received: 0, before: 0, future: 0, billMonths: [], lastDate: null, itemStatus: [] };
     for (const item of payload.items || []) {
       if (item.error) problems.push(`${item.institution || 'Banco'}: ${item.error}`);
+      diag.accounts.push(...(item.accountsSeen || []));
+      diag.itemStatus.push([item.status, item.lastUpdatedAt && item.lastUpdatedAt.slice(0, 10)].filter(Boolean).join(' '));
       for (const acc of item.accounts || []) {
+        diag.cards++;
+        acc.bills.forEach(b => diag.billMonths.push(ymOf(b.dueDate)));
         const closed = new Set(acc.bills.filter(b => (b.closingDate || minusDays(b.dueDate, 7)) < today).map(b => ymOf(b.dueDate)));
         acc.bills.forEach(b => { const m = ymOf(b.dueDate); if (b.totalAmount != null) bills[m] = (bills[m] || 0) + b.totalAmount; });
         for (const t of acc.transactions) {
-          if (!t.date || !t.desc || !t.amount || t.date > today) continue;
+          diag.received++;
+          if (t.date && (!diag.lastDate || t.date > diag.lastDate)) diag.lastDate = t.date;
+          if (t.date > today) { diag.future++; continue; }
+          if (!t.date || !t.desc || !t.amount) continue;
           if (t.amount < 0 && Importer.isPayment({ desc: t.desc, amount: t.amount })) { payments++; continue; }
           const billMonth = billMonthFor(t, acc.bills);
-          if (startMonth && billMonth < startMonth) continue;
+          if (startMonth && billMonth < startMonth) { diag.before++; continue; }
           if (!closed.has(billMonth)) openMonths.add(billMonth);
           rows.push({ ...t, billMonth });
         }
       }
     }
-    return { rows, bills, openMonths: [...openMonths], payments, problems };
+    diag.billMonths = [...new Set(diag.billMonths)].sort();
+    return { rows, bills, openMonths: [...openMonths], payments, problems, diag };
   }
 
   function defaultCard() {
@@ -71,7 +80,7 @@
       const p = prepare(body, { startMonth });
       const res = Store.syncOpenFinance(p.rows, { card: cfg.card || defaultCard(), openMonths: p.openMonths });
       const consent = (body.items || []).map(i => i.consentExpiresAt).filter(Boolean).sort()[0] || null;
-      cfg.last = { at: new Date().toISOString(), ...res, payments: p.payments, problems: p.problems, consentExpiresAt: consent,
+      cfg.last = { at: new Date().toISOString(), ...res, payments: p.payments, problems: p.problems, consentExpiresAt: consent, diag: p.diag, startMonth,
         institutions: [...new Set((body.items || []).map(i => i.institution).filter(Boolean))] };
       cfg.bills = p.bills;
       persist();

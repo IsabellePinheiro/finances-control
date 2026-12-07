@@ -793,6 +793,19 @@
       info += `<div class="check-ok">🔄 Última busca ${ago(last.at)}${last.institutions && last.institutions.length ? ` · ${last.institutions.map(esc).join(', ')}` : ''}: ${last.added} novo(s), ${last.updated} atualizado(s)${last.removed ? `, ${last.removed} removido(s)` : ''}.${last.skippedMonths && last.skippedMonths.length ? `<br><small>Faturas já importadas por arquivo não foram mexidas: ${last.skippedMonths.map(m => monthName(m)).join(', ')}.</small>` : ''}</div>`;
       if (days != null && days <= 30) info += `<div class="check-warn">⚠️ A autorização do Open Finance ${days <= 0 ? '<b>venceu</b>' : `vence em <b>${days} dia(s)</b>`}. Renovem no meu.pluggy.ai e depois em Demo → Connect Account → MeuPluggy no dashboard da Pluggy.</div>`;
       (last.problems || []).forEach(p => { info += `<div class="check-warn">⚠️ ${esc(p)}</div>`; });
+      const d = last.diag;
+      if (d) {
+        const br = x => x ? x.split('-').reverse().join('/') : '—';
+        const why = !d.accounts.length ? 'O banco não compartilhou nenhuma conta. Confiram no meu.pluggy.ai se o C6 terminou de conectar.'
+          : !d.cards ? 'O banco compartilhou contas, mas nenhum cartão de crédito. No meu.pluggy.ai, reconectem o C6 autorizando também "cartão de crédito".'
+          : !d.received ? 'O cartão apareceu, mas sem lançamentos ainda. Na primeira conexão o Meu Pluggy pode levar algumas horas para trazer o histórico.'
+          : !last.added && !last.updated && d.before ? `Tudo o que veio é de faturas anteriores a ${monthName(last.startMonth)}, que vocês já importaram por arquivo.` : '';
+        info += `<details class="of-help"${why ? ' open' : ''}><summary>O que o banco mandou</summary><p class="muted" style="margin:6px 0 0">
+          Contas: ${d.accounts.length ? d.accounts.map(esc).join(', ') : 'nenhuma'} · cartões: ${d.cards}<br>
+          Lançamentos recebidos: ${d.received} (último em ${br(d.lastDate)}) · de faturas anteriores: ${d.before} · datas futuras: ${d.future} · pagamentos ignorados: ${last.payments || 0}<br>
+          Faturas informadas: ${d.billMonths.length ? d.billMonths.map(m => monthName(m, true) + '/' + m.slice(2, 4)).join(', ') : 'nenhuma'}${d.itemStatus.filter(Boolean).length ? ` · conexão: ${d.itemStatus.map(esc).join(', ')}` : ''}</p>
+          ${why ? `<p style="margin:6px 0 0">👉 ${why}</p>` : ''}</details>`;
+      }
     }
     if (c.error) info += `<div class="check-warn">⚠️ Última tentativa falhou: ${esc(c.error)}</div>`;
     $('#ofInfo').innerHTML = info;
