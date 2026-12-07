@@ -21,6 +21,7 @@
   catch { data = DEFAULT(); }
   data.settings = Object.assign(DEFAULT().settings, data.settings);
   Cats.setCustom(data.settings.customCategories);
+  Cats.setKeywords(data.settings.extraKeywords);
   // migração: "Compras" foi dividida em Compras online e Varejo & Lojas
   if (!data.migratedVarejo) {
     data.transactions.forEach(t => { if (t.category === 'compras' && !data.rules[Cats.merchantKey(t.description)] && Cats.categorize(t.description) === 'varejo') t.category = 'varejo'; });
@@ -177,13 +178,17 @@
         // categorias próprias do outro aparelho (ou de um arquivo de ajustes)
         const mine = data.settings.customCategories = data.settings.customCategories || [];
         ((inc.settings && inc.settings.customCategories) || []).forEach(c => { if (!mine.some(m => m.id === c.id)) mine.push(c); });
+        // palavras-chave próprias (arquivo de ajustes pessoais)
+        const kw = data.settings.extraKeywords = data.settings.extraKeywords || {};
+        Object.entries((inc.settings && inc.settings.extraKeywords) || {}).forEach(([id, list]) => { kw[id] = [...new Set([...(kw[id] || []), ...list])]; });
         // regras novas valem também para o que já foi importado
         data.transactions.forEach(t => { const r = data.rules[Cats.merchantKey(t.description)]; if (r && t.category !== r) t.category = r; });
       }
       Cats.setCustom(data.settings.customCategories);
+      Cats.setKeywords(data.settings.extraKeywords);
       save();
     },
-    reset() { data = DEFAULT(); Cats.setCustom([]); save(); },
+    reset() { data = DEFAULT(); Cats.setCustom([]); Cats.setKeywords({}); save(); },
     addCategory(name, emoji) {
       const base = Cats.normalize(name).trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
       let id = 'c-' + base, n = 2; while (Cats.byId[id]) id = 'c-' + base + '-' + n++;

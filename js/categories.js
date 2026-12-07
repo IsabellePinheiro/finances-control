@@ -6,15 +6,15 @@
   const CATEGORIES = [
     // vem primeiro para "clínica veterinária" não cair em Saúde, nem "Petlove" em Compras online
     { id: 'dev', name: 'Dev', emoji: '🐶', keywords: ['petz', 'cobasi', 'petlove', 'pet love', 'petshop', 'pet shop', 'pet center', 'petcenter', ' pet ', ' pets ', 'veterin', ' vet ', 'vetclin', 'hospital vet', 'racao', 'banho e tosa', ' tosa', ' dogs ', ' dog ', 'cachorro', 'zee.dog', 'zeedog', 'premier pet', 'royal canin', 'fressnapf', 'futterhaus', 'tierarzt', 'tierklinik', 'tierbedarf', 'hundesalon', ' hunde', 'zooplus', ' zoo ', 'finpet'] },
-    // casamento antes de Varejo: "NAEMII NOIVAS" não é loja de roupa comum
+    // casamento antes de Varejo: loja de noivas não é loja de roupa comum
     { id: 'casamento', name: 'Casamento', emoji: '💍', keywords: ['noiva', 'noivas', 'casamento', 'cerimonial', 'buffet', 'casar *', 'casar.com', 'alianca', 'convites'] },
-    { id: 'mercado', name: 'Mercado', emoji: '🛒', keywords: ['supermerc', 'mercado ', 'carrefour', 'pao de acucar', 'assai', 'atacad', 'extra ', 'hortifruti', 'sacolao', 'billa', 'spar', 'hofer', 'lidl', 'rewe', 'penny', 'aldi', 'edeka', 'merkur', 'dm drogerie', 'angeloni', 'bistek', 'giassi', 'imperatriz', 'hippo', 'fort atac', 'komprao', 'padaria', 'pao a mao', 'boutique da carne', 'acougue', 'casa de carnes', 'peixaria', 'emporio', 'quitanda'] },
-    { id: 'restaurantes', name: 'Restaurantes & Delivery', emoji: '🍽️', keywords: ['ifood', 'rappi', 'uber eats', 'ubereats', 'lieferando', 'foodora', 'wolt', 'restaur', 'lanchon', 'pizz', 'burger', 'mcdonald', 'starbucks', 'cafe', 'bar ', 'sushi', 'kebab', 'bistro', 'ifd*', 'jim.com', 'jim com', 'balcao', 'ristorante', 'trattoria', 'osteria', 'churrasc', 'cervejaria', 'boteco', 'diner', 'brasserie', 'temaki', 'zig*', 'gastronomia', 'brasaria', 'churros'] },
+    { id: 'mercado', name: 'Mercado', emoji: '🛒', keywords: ['supermerc', 'mercado ', 'carrefour', 'pao de acucar', 'assai', 'atacad', 'extra ', 'hortifruti', 'sacolao', 'billa', 'spar', 'hofer', 'lidl', 'rewe', 'penny', 'aldi', 'edeka', 'merkur', 'dm drogerie', 'padaria', 'acougue', 'casa de carnes', 'peixaria', 'emporio', 'quitanda'] },
+    { id: 'restaurantes', name: 'Restaurantes & Delivery', emoji: '🍽️', keywords: ['ifood', 'rappi', 'uber eats', 'ubereats', 'lieferando', 'foodora', 'wolt', 'restaur', 'lanchon', 'pizz', 'burger', 'mcdonald', 'starbucks', 'cafe', 'bar ', 'sushi', 'kebab', 'bistro', 'ifd*', 'jim.com', 'jim com', 'balcao', 'ristorante', 'trattoria', 'osteria', 'churrasc', 'cervejaria', 'boteco', 'diner', 'brasserie', 'temaki', 'gastronomia', 'churros'] },
     { id: 'transporte', name: 'Transporte', emoji: '🚗', keywords: ['uber', '99 ', '99app', 'posto', 'shell', 'ipiranga', 'petrobras', 'combust', 'estacion', 'sem parar', 'conectcar', 'wiener linien', 'oebb', 'obb', 'bolt', 'taxi', 'parking', 'omv', 'bp ', 'premmia', 'martelinho', 'auto center', 'autocenter', 'oficina', 'lava car', 'lavacar', 'pneu', 'estapar', 'zona azul'] },
     { id: 'assinaturas', name: 'Assinaturas', emoji: '📺', keywords: ['netflix', 'spotify', 'prime video', 'amazon prime', 'disney', 'hbo', 'max.com', 'apple.com', 'icloud', 'google one', 'youtube', 'deezer', 'globoplay', 'paramount', 'chatgpt', 'openai', 'claude', 'anthropic', 'adobe', 'microsoft'] },
     { id: 'compras', name: 'Compras online', emoji: '📦', keywords: ['amazon', 'amzn', 'mercadolivre', 'mercado livre', 'mercadopago', 'mp *', 'shopee', 'shein', 'aliexpress', 'magalu', 'magazine luiza', 'americanas', 'temu', 'zalando', 'ebay', 'kabum', 'netshoes', 'dafiti', 'casas bahia', 'pontofrio', 'submarino'] },
     { id: 'varejo', name: 'Varejo & Lojas', emoji: '🛍️', keywords: ['renner', 'riachuelo', 'c&a', 'cea ', 'zara', 'h&m', 'hm ', 'decathlon', 'centauro', 'pernambucanas', 'marisa', 'hering', 'havaianas', 'nike', 'adidas', 'puma', 'primark', 'kik ', 'mango', 'uniqlo', 'lojas', 'loja ', 'shopping', 'mediamarkt', 'media markt', 'saturn', 'fnac', 'kalunga', 'thalia', 'muller', 'intimissimi', 'schutz', 'arezzo', 'anacapri', 'bagaggio', 'samsonite', 'track & field', 'track&field', 'track field', 'farm rio', 'animale', 'osklen'] },
-    { id: 'saude', name: 'Saúde & Beleza', emoji: '💊', keywords: ['farmac', 'drogasil', 'droga raia', 'drogaria', 'pague menos', 'apotheke', 'hospital', 'clinic', 'laborat', 'medic', 'odonto', 'academia', 'smartfit', 'gym', 'salao', 'barbear', 'otica', 'fisioterap', 'nuture', 'raia', 'skinceuticals', 'estetica', 'dermato', 'pilates', 'fitness', 'crossfit', 'rede pratique', 'nutricion', 'sephora', 'boticario', 'natura', 'douglas', 'bipa', 'perfumaria', 'cosmetic', 'makeup', 'make up', 'loccitane', 'instituto homem', 'institutohomem'] },
+    { id: 'saude', name: 'Saúde & Beleza', emoji: '💊', keywords: ['farmac', 'drogasil', 'droga raia', 'drogaria', 'pague menos', 'apotheke', 'hospital', 'clinic', 'laborat', 'medic', 'odonto', 'academia', 'smartfit', 'gym', 'salao', 'barbear', 'otica', 'fisioterap', 'raia', 'skinceuticals', 'estetica', 'dermato', 'pilates', 'fitness', 'crossfit', 'nutricion', 'sephora', 'boticario', 'natura', 'douglas', 'bipa', 'perfumaria', 'cosmetic', 'makeup', 'make up', 'loccitane'] },
     // pagamentos a pessoas (personal, terapia, faxina…); "ASA*" = cobranças feitas pelo Asaas
     { id: 'servicos', name: 'Serviços', emoji: '🧰', keywords: [' asa*', ' asa *', 'asaas', 'personal', 'faxina', 'diarista', 'lavanderia', 'costureira', 'psicolog', 'terapia'] },
     // Viagem vem antes de Lazer: "HEADOUT TEAMLAB" é passeio comprado na viagem
@@ -47,10 +47,18 @@
       .split(' ').slice(0, 3).join(' ');
   }
 
+  // palavras-chave próprias do casal (lojas do bairro, profissionais…): vêm do arquivo de
+  // ajustes pessoais, ficam só no aparelho e têm prioridade sobre as padrão
+  let extra = [];
+  function setKeywords(map) {
+    extra = Object.entries(map || {}).flatMap(([id, kws]) => (kws || []).map(k => [normalize(k).trim(), id])).filter(([k]) => k);
+  }
+
   function categorize(desc, userRules) {
     const key = merchantKey(desc);
     if (userRules && key && userRules[key]) return userRules[key];
     const n = normalize(desc);
+    for (const [k, id] of extra) if (byId[id] && n.includes(k)) return id;
     for (const c of CATEGORIES) {
       if (c.keywords.some(k => n.includes(k))) return c.id;
     }
@@ -68,5 +76,5 @@
     });
   }
 
-  window.Cats = { CATEGORIES, byId, categorize, merchantKey, normalize, setCustom };
+  window.Cats = { CATEGORIES, byId, categorize, merchantKey, normalize, setCustom, setKeywords };
 })();
