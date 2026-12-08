@@ -6,7 +6,7 @@
 
   const DEFAULT = () => ({
     version: 1,
-    settings: { people: ['Eu', 'Meu noivo'], currency: 'BRL', locale: 'pt-BR', savingsGoalPct: 20, savingsTarget: 0, savingsTargetName: 'Nossa reserva', billLimit: { max: 15000, yellow: 10000, red: 13000 } },
+    settings: { people: ['Pessoa 1', 'Pessoa 2'], currency: 'BRL', locale: 'pt-BR', savingsGoalPct: 20, savingsTarget: 0, savingsTargetName: 'Reserva', billLimit: { max: 10000, yellow: 7000, red: 8500 } },
     incomes: [],       // {id, person, description, amount, recurring, month?}
     fixed: [],         // {id, description, amount, category, dueDay, person}
     transactions: [],  // {id, date, description, amount, category, billMonth, card, installment, source}

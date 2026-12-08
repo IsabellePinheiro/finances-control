@@ -57,7 +57,7 @@
       data.fixed.push(...d.fixed);
       data.savings.push(...d.savings);
       data.settings.savingsTarget = data.settings.savingsTarget || 30000;
-      data.settings.savingsTargetName = data.settings.savingsTargetName || 'Casamento';
+      data.settings.savingsTargetName = data.settings.savingsTargetName || 'Reserva de emergência';
       data.budgets = Object.assign({ restaurantes: 900, mercado: 1600, compras: 600, transporte: 500 }, data.budgets);
       const byMonth = {};
       d.tx.forEach(t => (byMonth[t.bm] = byMonth[t.bm] || []).push({ ...t, installment: Importer.installment(t.desc) }));

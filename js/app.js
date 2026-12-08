@@ -65,7 +65,7 @@
   const num = v => Importer.parseNumber(v);
 
   // ================= TETO DA FATURA =================
-  const limits = () => D().settings.billLimit || { max: 15000, yellow: 10000, red: 13000 };
+  const limits = () => D().settings.billLimit || { max: 10000, yellow: 7000, red: 8500 };
   // com "viagem fora do teto", a viagem continua no cartão (pelos pontos), mas é paga pela reserva de viagem
   const travelOut = () => !!limits().excludeTravel;
   const travelOf = ym => sum(txOf(ym).filter(t => t.category === 'viagem'));
@@ -762,7 +762,7 @@
     const blob = new Blob([Store.exportJSON()], { type: 'application/json' });
     const name = `financas-a-dois-${new Date().toISOString().slice(0, 10)}.json`;
     const file = new File([blob], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Backup Finanças a Dois' }); return; } catch { /* cancelado */ } }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Backup Finances Control' }); return; } catch { /* cancelado */ } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); URL.revokeObjectURL(a.href);
   };
   [['#importMerge', 'merge'], ['#importReplace', 'replace']].forEach(([sel, mode]) => $(sel).onchange = async e => {

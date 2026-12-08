@@ -1,7 +1,7 @@
 {
-  "name": "Finanças a Dois",
-  "short_name": "Finanças",
-  "description": "Controle financeiro do casal: renda, despesas fixas e fatura do cartão.",
+  "name": "Finances Control",
+  "short_name": "Finances",
+  "description": "Controle de renda, despesas fixas e fatura do cartão.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

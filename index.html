@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Finanças a Dois</title>
+  <title>Finances Control</title>
   <meta name="theme-color" content="#257de0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Finanças a Dois">
+  <meta name="apple-mobile-web-app-title" content="Finances">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
@@ -15,7 +15,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">💑 <span>Finanças a Dois</span></div>
+    <div class="brand">📊 <span>Finances Control</span></div>
     <div class="month-nav" aria-label="Mês">
       <button id="prevMonth" class="icon-btn" aria-label="Mês anterior">‹</button>
       <button id="monthLabel" class="month-label"></button>
@@ -208,7 +208,7 @@
         <label class="field">Guardar por mês (% da renda)
           <input type="range" id="goalPct" min="0" max="50" step="1"><output id="goalPctOut"></output>
         </label>
-        <label class="field">Nome do objetivo <input type="text" id="targetName" placeholder="Ex.: Casamento, reserva de emergência"></label>
+        <label class="field">Nome do objetivo <input type="text" id="targetName" placeholder="Ex.: Viagem, reserva de emergência"></label>
         <label class="field">Valor total do objetivo <input type="number" id="targetValue" inputmode="decimal" min="0" step="100"></label>
         <div id="targetProgress"></div>
       </div>
@@ -275,7 +275,7 @@
         <h3>Zona de perigo</h3>
         <button class="btn danger" id="resetBtn">Apagar todos os dados deste aparelho</button>
       </div>
-      <p class="muted center">Finanças a Dois · v1 · dados salvos só neste navegador</p>
+      <p class="muted center">Finances Control · dados salvos só neste navegador</p>
     </section>
   </main>
 
