@@ -1,92 +1,95 @@
 # Finances Control
 
-Painel visual para controlar **renda, despesas fixas e a fatura do cartão de crédito**, sozinho ou a dois.
+A visual dashboard to keep track of **income, fixed expenses and the credit card bill**, on your own or as a couple.
 
-Funciona no navegador do celular e do computador, pode ser **instalado na tela inicial do iPhone** (PWA) e foi estruturado para virar um app iOS nativo depois.
+It runs in the browser on phone and desktop, can be **installed on the iPhone home screen** (PWA) and is structured to become a native iOS app later.
 
-## O que ele faz
+> The app's interface is in Brazilian Portuguese and amounts default to BRL (R$). Euro and US dollar are also supported.
 
-| Aba | Para quê |
+## Features
+
+| Tab | What it does |
 |---|---|
-| 📊 **Resumo** | **Teto da fatura** (verde → amarelo → vermelho, com histórico de 6 meses), quanto sobra no mês, alertas, para onde vai a renda, **onde estamos gastando mais** (ranking por categoria com % e variação vs. média; toque para ver estabelecimentos, histórico e maiores gastos), comparação dos últimos 6 meses e **parcelas já comprometidas**. |
-| 💳 **Cartão** | Importa a fatura em **PDF**, CSV ou OFX, categoriza tudo automaticamente, permite corrigir a categoria (e aprender para os próximos), buscar, filtrar e lançar gastos manuais/parcelados. |
-| 🧠 **Análise** | Histórico de **3, 6 ou 12 meses**: fatura mês a mês com as faixas, **mapa de calor por categoria** (onde o orçamento estoura todo mês), padrões detectados automaticamente (bola de neve de parcelamentos, categorias que estouram o limite ou estão subindo, “gotinhas” frequentes como delivery e Uber, assinaturas, picos, IOF) e um **plano para os próximos meses**: projeção da fatura (parcelas contratadas + média de gastos à vista + ritmo de novos parcelamentos) e simulador de cortes que pode virar limites por categoria. |
-| 💰 **Renda & Fixas** | Renda de cada pessoa (recorrente ou avulsa) e contas fixas fora do cartão (aluguel, condomínio, luz…). |
-| 🎯 **Metas** | Teto da fatura com faixas de alerta (amarelo e vermelho), % da renda para guardar, objetivo de economia com barra de progresso e previsão, registro do que foi guardado e limite mensal por categoria. |
-| ⚙️ **Ajustes** (botão no topo) | Nomes, moeda (R$, €, US$), categorias próprias, fatura automática (Open Finance) e backup/compartilhamento entre aparelhos. |
+| 📊 **Resumo** (Summary) | **Bill ceiling** meter (green → yellow → red, with 6-month history), what's left this month, alerts, where the income goes, **top spending categories** (ranking with % and change vs. average; tap to see merchants, history and largest purchases), last 6 months comparison and **installments already committed**. |
+| 💳 **Cartão** (Card) | Imports the bill as **PDF**, CSV or OFX, categorizes everything automatically, lets you fix a category (and learns it for next time), search, filter and add manual or installment purchases. |
+| 🧠 **Análise** (Analysis) | **3, 6 or 12-month** history: bill per month with the alert bands, **category heat map** (where the budget overflows every month), automatically detected patterns (installment snowball, categories over their limit or trending up, frequent small spends like delivery and ride-hailing, subscriptions, spikes, foreign transaction tax) and a **plan for the coming months**: bill projection (contracted installments + average one-off spending + pace of new installments) and a cut simulator that can become category limits. |
+| 💰 **Renda & Fixas** (Income & Fixed costs) | Each person's income (recurring or one-off) and fixed costs paid outside the card (rent, condo fees, utilities…). |
+| 🎯 **Metas** (Goals) | Bill ceiling with alert bands (yellow and red), % of income to save, savings goal with progress bar and forecast, log of what was saved and monthly limit per category. |
+| ⚙️ **Ajustes** (Settings, top button) | Names, currency (R$, €, US$), custom categories, automatic bill (Open Finance) and backup/sharing between devices. |
 
-## Como importar a fatura
+## Importing the bill
 
-- **PDF (mais fácil):** o PDF da fatura que chega por e-mail ou que o app do banco deixa baixar. Funciona com layout de uma ou duas colunas e com PDF protegido por senha (a senha é pedida na hora e não é guardada). O app confere a soma com o "total desta fatura" do PDF e avisa se houver diferença. PDFs escaneados (imagem) não funcionam, nesse caso use CSV.
-- **Nubank:** app → Cartão → Fatura → ⋯ → *Exportar fatura (CSV)* (chega por e-mail).
-- **Outros bancos:** procure “Exportar extrato/fatura” em **CSV** ou **OFX** no app ou internet banking.
-- O app detecta sozinho as colunas de data, descrição e valor (`,` ou `;`, `1.234,56` ou `1,234.56`), ignora o “pagamento recebido”, trata estornos e reconhece parcelas (`3/10`, `Parcela 3 de 10`).
-- Importar o mesmo arquivo duas vezes não duplica lançamentos.
-- O mês da fatura vem do **vencimento** escrito no PDF (ignora "próximo vencimento"); sem ele, da data de fechamento ou do período das compras, com aviso para conferir. Se o mês escolhido já tiver lançamentos de outro arquivo, o app avisa antes de juntar.
-- Em **Cartão → Arquivos importados** dá para mudar o mês de um arquivo ou desfazer só aquela importação.
-- **Estornos e créditos** (ESTORNO, REFUND, REEMBOLSO, TAXFREE, INCLUSÃO, CRÉDITO DE…, DEVOLUÇÃO, CASHBACK) sempre **abatem** a fatura, mesmo quando o banco imprime o valor sem sinal de menos. Os que não têm categoria própria vão para ↩️ *Estornos & Créditos*.
+- **PDF (easiest):** the bill PDF sent by email or downloaded from the bank app. Works with one or two-column layouts and with password-protected PDFs (the password is asked on the spot and never stored). The app checks the sum against the bill total printed in the PDF and warns about any difference. Scanned PDFs (images) don't work; use CSV instead.
+- **Nubank:** app → Cartão → Fatura → ⋯ → *Exportar fatura (CSV)* (arrives by email).
+- **Other banks:** look for an "export statement/bill" option in **CSV** or **OFX** in the app or internet banking.
+- Date, description and amount columns are detected automatically (`,` or `;`, `1.234,56` or `1,234.56`). Bill payments are ignored, refunds are handled and installments are recognized (`3/10`, `Parcela 3 de 10`).
+- Importing the same file twice doesn't duplicate transactions.
+- The bill month comes from the **due date** printed in the PDF (ignoring the "next due date"); without it, from the closing date or the purchase period, with a warning to double-check. If the chosen month already has transactions from another file, the app asks before merging.
+- In **Cartão → Arquivos importados** (imported files) you can move a file to another month or undo just that import.
+- **Refunds and credits** (ESTORNO, REFUND, REEMBOLSO, TAXFREE, INCLUSÃO, CRÉDITO DE…, DEVOLUÇÃO, CASHBACK) always **reduce** the bill, even when the bank prints the amount without a minus sign. Those without a category of their own go to ↩️ *Estornos & Créditos*.
 
-## Fatura automática (Open Finance)
+## Automatic bill (Open Finance)
 
-Em vez de importar o PDF todo mês, o app pode buscar as compras do cartão sozinho pelo **Open Finance**, usando o [Meu Pluggy](https://meu.pluggy.ai) (gratuito para uso pessoal, até 5 conexões).
+Instead of importing the PDF every month, the app can fetch card purchases by itself through Brazil's **Open Finance**, using [Meu Pluggy](https://meu.pluggy.ai) (free for personal use, up to 5 connections).
 
-- A busca passa pela função [`api/pluggy.js`](api/pluggy.js) na Vercel, porque o Client Secret da Pluggy não pode ficar no navegador. A função não guarda nada: só repassa os lançamentos para o aparelho.
-- A rota é protegida por um código de acesso (`APP_SYNC_TOKEN`) que fica só no aparelho (fora do backup).
-- O mês de cada compra vem da fatura informada pelo banco (vencimento). Pagamentos da fatura anterior são ignorados; estornos abatem; compras pendentes aparecem com ⏳ e somem se o banco cancelar.
-- Faturas já importadas por arquivo não são mexidas. Lançamento apagado à mão não volta na próxima busca. A categoria escolhida à mão é mantida.
-- O app busca sozinho ao abrir (no máximo a cada 6 h) e tem o botão **Atualizar** na aba Cartão. O Meu Pluggy atualiza os dados do banco uma vez por dia.
-- A autorização do Open Finance vale 1 ano; o app avisa 30 dias antes de vencer.
+- Requests go through the Vercel function [`api/pluggy.js`](api/pluggy.js), because the Pluggy Client Secret can't live in the browser. The function stores nothing: it only passes the transactions on to the device.
+- The route is protected by an access code (`APP_SYNC_TOKEN`) that stays only on the device (it's left out of backups).
+- Each purchase's month comes from the bill reported by the bank (due date). Previous bill payments are ignored, refunds reduce the bill, and pending purchases show ⏳ and disappear if the bank cancels them.
+- Bills already imported from a file are left untouched. A transaction deleted by hand doesn't come back on the next sync. Categories chosen by hand are kept.
+- The app syncs when opened (at most every 6 hours) and has a **Atualizar** (Refresh) button on the Card tab. Meu Pluggy refreshes bank data once a day.
+- Open Finance consent lasts 1 year; the app warns 30 days before it expires.
+- **Ajustes → Fatura automática → "O que o banco mandou"** shows what the bank shared (account types and counts, no amounts) to help troubleshoot.
 
-Configuração passo a passo: ⚙️ Ajustes → *Fatura automática* → *Como configurar*. As variáveis estão em [`.env.example`](.env.example).
+Step-by-step setup: ⚙️ Ajustes → *Fatura automática* → *Como configurar*. The required environment variables are listed in [`.env.example`](.env.example).
 
-Há um arquivo de teste em [`exemplos/fatura-nubank-2026-12.csv`](exemplos/fatura-nubank-2026-12.csv).
+A sample file is available at [`exemplos/fatura-nubank-2026-12.csv`](exemplos/fatura-nubank-2026-12.csv).
 
-> 🔒 **Privacidade:** arquivos de fatura são lidos só no aparelho e os dados ficam no `localStorage` do navegador. A única exceção é a fatura automática, que passa pela função da Vercel sem ser gravada. Ajustes pessoais (lojas, profissionais, categorias próprias) vão num arquivo JSON importado em Ajustes, nunca no código. O `.gitignore` impede que backups `.json`, `.ofx` e `.env` sejam commitados: **não coloque faturas reais no repositório**.
+> 🔒 **Privacy:** bill files are read only on the device and data lives in the browser's `localStorage`. The only exception is the automatic bill, which passes through the Vercel function without being stored. Personal adjustments (local stores, professionals, custom categories) go in a JSON file imported in Settings, never in the code. `.gitignore` keeps `.json` backups, `.ofx` and `.env` files out of commits: **never put real bills in the repository**.
 
-## Usar no dia a dia
+## Everyday use
 
-### Rodar localmente
+### Run locally
 ```bash
 python3 -m http.server 8000
-# abra http://localhost:8000
+# open http://localhost:8000
 ```
-(Também abre com duplo clique no `index.html`, mas aí a instalação offline não funciona.)
+(Double-clicking `index.html` also works, but then offline install isn't available.)
 
-### Publicar (Vercel)
-Conecte o repositório na **Vercel** (sem build, pasta raiz). Cada push na `main` publica sozinho, e a pasta `api/` vira a função da fatura automática. As variáveis de ambiente estão em [`.env.example`](.env.example).
+### Deploy (Vercel)
+Connect the repository on **Vercel** (no build step, root folder). Every push to `main` deploys automatically, and the `api/` folder becomes the automatic-bill function. Environment variables are listed in [`.env.example`](.env.example).
 
-Netlify, Cloudflare Pages ou GitHub Pages também servem o app, mas sem a fatura automática.
+Netlify, Cloudflare Pages or GitHub Pages can also host the app, but without the automatic bill.
 
-### Instalar no iPhone
-Abra o link no **Safari** → botão Compartilhar → **Adicionar à Tela de Início**. Abre em tela cheia e funciona offline.
+### Install on iPhone
+Open the link in **Safari** → Share → **Add to Home Screen**. It opens full screen and works offline.
 
-### Usar em dois aparelhos
-Hoje cada aparelho guarda os próprios dados. Para sincronizar: **Ajustes → Exportar backup** num celular e **Importar (mesclar)** no outro (lançamentos repetidos são ignorados).
+### Use on two devices
+For now each device keeps its own data. To sync: **Ajustes → Exportar backup** on one phone and **Importar (mesclar)** (import and merge) on the other; duplicate transactions are ignored.
 
-## Estrutura
+## Project structure
 
 ```
-index.html            # telas
-styles.css            # visual (claro/escuro automático, estilo iOS)
-js/categories.js      # categorias + regras de classificação automática
-js/importer.js        # leitura de PDF/CSV/OFX
-js/openfinance.js     # fatura automática (Open Finance)
-api/pluggy.js         # função da Vercel que conversa com a Pluggy
-vendor/pdfjs/         # PDF.js (Mozilla, Apache-2.0), carregado só quando um PDF é aberto
-js/store.js           # dados (localStorage) + backup JSON
-js/charts.js          # gráficos SVG sem bibliotecas
-js/analysis.js        # análise de padrões e projeção da fatura (estatística local, sem IA externa)
-js/demo.js            # dados de exemplo
-js/app.js             # lógica das telas
-sw.js, manifest.webmanifest, icons/  # PWA (instalável/offline)
+index.html            # screens
+styles.css            # look and feel (automatic light/dark, iOS style)
+js/categories.js      # categories + automatic classification rules
+js/importer.js        # PDF/CSV/OFX parsing
+js/openfinance.js     # automatic bill (Open Finance)
+api/pluggy.js         # Vercel function that talks to Pluggy
+vendor/pdfjs/         # PDF.js (Mozilla, Apache-2.0), loaded only when a PDF is opened
+js/store.js           # data (localStorage) + JSON backup
+js/charts.js          # hand-made SVG charts, no libraries
+js/analysis.js        # pattern analysis and bill projection (local statistics, no external AI)
+js/demo.js            # sample data
+js/app.js             # screen logic
+sw.js, manifest.webmanifest, icons/  # PWA (installable/offline)
 ```
 
-Sem etapa de build: é só HTML, CSS e JavaScript. A única biblioteca é o PDF.js, embutida em `vendor/`.
+No build step: just HTML, CSS and JavaScript. The only library is PDF.js, bundled in `vendor/`.
 
-## Próximos passos (roadmap)
+## Roadmap
 
-- [x] **Fatura automática** via Open Finance (Meu Pluggy).
-- [ ] **Sincronização em nuvem** entre aparelhos (Supabase ou Firebase, com login), substituindo o export/import manual.
-- [ ] **App iOS:** empacotar este PWA com Capacitor (reaproveita 100% do código) ou reescrever em SwiftUI usando o mesmo formato de dados (`js/store.js`).
-- [ ] Divisão de gastos “quem pagou o quê” e acerto entre as pessoas.
-- [ ] Notificação quando a fatura passar do limite.
+- [x] **Automatic bill** via Open Finance (Meu Pluggy).
+- [ ] **Cloud sync** between devices (Supabase or Firebase, with login), replacing manual export/import.
+- [ ] **iOS app:** wrap this PWA with Capacitor (reuses 100% of the code) or rewrite in SwiftUI using the same data format (`js/store.js`).
+- [ ] Expense splitting ("who paid what") and settling up.
+- [ ] Notification when the bill goes over the limit.
